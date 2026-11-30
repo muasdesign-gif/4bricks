@@ -14,6 +14,8 @@ interface ImageSlot {
   existingUrl: string
 }
 
+interface StaffOption { id: string; full_name: string | null; phone: string | null }
+
 export default function AdminEditProperty() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -26,8 +28,17 @@ export default function AdminEditProperty() {
   const [loading, setLoading] = useState(false)
   const [fetching, setFetching] = useState(true)
   const [error, setError] = useState('')
+  const [staff, setStaff] = useState<StaffOption[]>([])
   const fileRefs = useRef<(HTMLInputElement | null)[]>([])
   const videoRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    supabase.from('profiles').select('id, full_name, phone').neq('role', 'owner').order('full_name')
+      .then(({ data, error: staffError }) => {
+        if (staffError) setError(`Could not load staff: ${staffError.message}`)
+        else setStaff(data ?? [])
+      })
+  }, [])
 
   useEffect(() => {
     if (!id) return
@@ -39,6 +50,8 @@ export default function AdminEditProperty() {
           area: String(data.area),
           bedrooms: data.bedrooms !== null ? String(data.bedrooms) : '',
           bathrooms: data.bathrooms !== null ? String(data.bathrooms) : '',
+          assigned_staff_id: data.assigned_staff_id ?? '',
+          owner_phone: data.owner_phone ?? '',
         })
         const existing: ImageSlot[] = (data.images as string[]).map(url => ({ file: null, preview: url, existingUrl: url }))
         setImages(existing.length > 0 ? existing : [{ file: null, preview: '', existingUrl: '' }])
@@ -126,6 +139,8 @@ export default function AdminEditProperty() {
       location: form.location, city: form.city, address: form.address,
       images: finalUrls, video_url: videoUrl, features: form.features,
       status: form.status, featured: form.featured, bank_loan: form.bank_loan,
+      assigned_staff_id: form.assigned_staff_id || null,
+      owner_phone: typeof form.owner_phone === 'string' ? form.owner_phone.trim() || null : null,
       updated_at: new Date().toISOString(),
     }).eq('id', id!)
 
@@ -189,6 +204,18 @@ export default function AdminEditProperty() {
               <input type="text" required value={form.location as string} onChange={e=>set('location',e.target.value)} className="input-field"/></div>
             <div className="col-span-2"><label className="label-field">Full Address</label>
               <input type="text" value={form.address as string} onChange={e=>set('address',e.target.value)} className="input-field"/></div>
+          </Sec>
+
+          <Sec title="Property Contact">
+            <div><label className="label-field">Assigned Staff Member</label>
+              <select value={form.assigned_staff_id as string} onChange={e=>set('assigned_staff_id',e.target.value)} className="input-field">
+                <option value="">Select staff member (optional)</option>
+                {staff.map(member=><option key={member.id} value={member.id}>{member.full_name || 'Unnamed staff'}{member.phone ? ` · ${member.phone}` : ''}</option>)}
+              </select>
+            </div>
+            <div><label className="label-field">Owner / Contact Phone</label>
+              <input type="tel" value={form.owner_phone as string} onChange={e=>set('owner_phone',e.target.value)} className="input-field" placeholder="e.g. 03xx xxxxxxx"/>
+            </div>
           </Sec>
 
           <div className="bg-white rounded-2xl border border-gray-200 p-6">

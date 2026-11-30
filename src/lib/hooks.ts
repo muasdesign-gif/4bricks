@@ -47,7 +47,7 @@ export function useProperties() {
     if (!user) { setLoading(false); return; }
     let query = supabase
       .from('properties')
-      .select('*')
+      .select('*, assigned_staff:profiles!properties_assigned_staff_id_fkey(id, full_name, phone)')
       .order('created_at', { ascending: false });
 
     if (!user.isOwner) {

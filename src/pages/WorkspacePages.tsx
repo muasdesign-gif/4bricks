@@ -17,6 +17,7 @@ import { formatTime12Hour, localDayKey, localDayRange, localMonthRange } from '@
 import type { Page, Lead, Property, Profile, Attendance } from '@/types';
 
 interface WorkspacePageProps { onNavigate: (page: Page) => void }
+interface PropertyStaffOption { id: string; full_name: string | null; phone: string | null; role?: string }
 
 function initialsOf(name: string) {
   return name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
@@ -1812,10 +1813,14 @@ export function PropertiesWorkspacePage() {
       area: data.area || null,
       image_url: data.image_url || null,
       video_url: data.video_url || null,
+      assigned_staff_id: data.assigned_staff_id || null,
+      owner_phone: data.owner_phone || null,
       approved: user?.isOwner || false,
       created_by: user!.id,
     });
-    if (!error) { reload(); setShowAdd(false); }
+    if (error) throw new Error(error.message);
+    await reload();
+    setShowAdd(false);
   };
 
   const savePropertyEdit = async (id: string, data: Partial<Property>) => {
@@ -1860,6 +1865,12 @@ export function PropertiesWorkspacePage() {
           <div className="p-4">
             <div className="flex justify-between gap-2"><h3 className="text-sm font-semibold text-slate-900 line-clamp-1">{property.title}</h3>{user?.isOwner && !property.approved && <Badge tone="orange">Pending</Badge>}</div>
             <p className="text-xs text-slate-500 mt-2">{property.location || '—'}</p>
+            {property.assigned_staff && (
+              <p className="mt-1 text-[10px] text-slate-500">
+                Assigned to {property.assigned_staff.full_name || 'Unnamed staff'}
+                {property.assigned_staff.phone ? ` · ${property.assigned_staff.phone}` : ''}
+              </p>
+            )}
             <div className="flex justify-between mt-4 text-xs"><span className="font-semibold text-slate-800">{property.price || '—'}</span><span className="text-slate-400">{property.area || ''}</span></div>
             <div className="flex gap-1.5 mt-3 pt-3 border-t border-slate-100">
               <button onClick={() => setSelectedProperty(property)} className="flex-1 flex items-center justify-center gap-1 border border-slate-200 rounded-lg py-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"><Eye className="w-3 h-3" />View</button>
@@ -1888,9 +1899,34 @@ export function PropertiesWorkspacePage() {
   </div>;
 }
 
-function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (data: Record<string, string>) => void }) {
-  const [form, setForm] = useState({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', image_url: '', video_url: '' });
+function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (data: Record<string, string>) => Promise<void> }) {
+  const [form, setForm] = useState({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', image_url: '', video_url: '', assigned_staff_id: '', owner_phone: '' });
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [staff, setStaff] = useState<PropertyStaffOption[]>([]);
+  const [staffError, setStaffError] = useState('');
+
+  useEffect(() => {
+    supabase.from('profiles').select('id, full_name, phone, role')
+      .neq('role', 'owner').order('full_name')
+      .then(({ data, error }) => {
+        if (error) setStaffError(`Could not load staff: ${error.message}`);
+        else setStaff((data || []) as PropertyStaffOption[]);
+      });
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onSave(form);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save property. Please try again.');
+      setSaving(false);
+    }
+  };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1914,13 +1950,22 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
   return <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
     <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100"><h2 className="text-lg font-bold text-slate-900">Add New Property</h2><button onClick={onClose}><X className="w-5 h-5 text-slate-400" /></button></div>
-      <form className="p-6 space-y-4" onSubmit={(e) => { e.preventDefault(); if (form.title) onSave(form); }}>
+      <form className="p-6 space-y-4" onSubmit={handleSubmit}>
+        {staffError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{staffError}</p>}
+        {saveError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{saveError}</p>}
         <input required placeholder="Property title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
         <div className="grid grid-cols-2 gap-4">
           <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['Apartment', 'Villa', 'Office', 'Land', 'Shop'].map((t) => <option key={t}>{t}</option>)}</select>
           <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['For Sale', 'For Rent'].map((s) => <option key={s}>{s}</option>)}</select>
         </div>
         <input placeholder="Location (e.g. DHA, Karachi)" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+        <div className="grid grid-cols-2 gap-4">
+          <select value={form.assigned_staff_id} onChange={(e) => setForm({ ...form, assigned_staff_id: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">
+            <option value="">Select staff member (optional)</option>
+            {staff.map((member) => <option key={member.id} value={member.id}>{member.full_name || 'Unnamed staff'}{member.phone ? ` · ${member.phone}` : ''}</option>)}
+          </select>
+          <input type="tel" placeholder="Owner / contact phone" value={form.owner_phone} onChange={(e) => setForm({ ...form, owner_phone: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+        </div>
         <div className="grid grid-cols-3 gap-4">
           <input placeholder="Price" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
           <input placeholder="Beds" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
@@ -1934,7 +1979,7 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
           <label className="text-xs font-semibold text-slate-600">Property Video (optional)</label>
           {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">Upload video</span><input type="file" accept="video/*" className="hidden" onChange={handleVideoUpload} /></label>}
         </div>
-        <button type="submit" disabled={uploading} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 rounded-xl disabled:opacity-50">{uploading ? 'Uploading...' : 'Add Property'}</button>
+        <button type="submit" disabled={uploading || saving} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 rounded-xl disabled:opacity-50">{saving ? 'Saving...' : uploading ? 'Uploading...' : 'Add Property'}</button>
       </form>
     </div>
   </div>;
@@ -1950,12 +1995,16 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
 }) {
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
+  const [staff, setStaff] = useState<PropertyStaffOption[]>([]);
+  const [staffError, setStaffError] = useState('');
   const [form, setForm] = useState({
     title: property.title,
     property_type: property.property_type,
     status: property.status,
     price: property.price || '',
     location: property.location || '',
+    assigned_staff_id: property.assigned_staff_id || '',
+    owner_phone: property.owner_phone || '',
     bedrooms: String(property.bedrooms),
     bathrooms: String(property.bathrooms),
     area: property.area || '',
@@ -1963,6 +2012,15 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     video_url: property.video_url || '',
   });
   const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    supabase.from('profiles').select('id, full_name, phone, role')
+      .order('full_name')
+      .then(({ data, error }) => {
+        if (error) setStaffError(`Could not load staff: ${error.message}`);
+        else setStaff((data || []) as PropertyStaffOption[]);
+      });
+  }, []);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2003,6 +2061,8 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
               <div><p className="text-[10px] uppercase text-slate-400">Bedrooms</p><p className="mt-1 text-slate-700">{property.bedrooms}</p></div>
               <div><p className="text-[10px] uppercase text-slate-400">Bathrooms</p><p className="mt-1 text-slate-700">{property.bathrooms}</p></div>
               <div><p className="text-[10px] uppercase text-slate-400">Area</p><p className="mt-1 text-slate-700">{property.area || '—'}</p></div>
+              <div><p className="text-[10px] uppercase text-slate-400">Assigned staff</p><p className="mt-1 text-slate-700">{property.assigned_staff?.full_name || '—'}</p>{property.assigned_staff?.phone && <a href={`tel:${property.assigned_staff.phone.replace(/[^\d+]/g, '')}`} className="text-blue-600 hover:underline">{property.assigned_staff.phone}</a>}</div>
+              <div><p className="text-[10px] uppercase text-slate-400">Owner / contact phone</p>{property.owner_phone ? <a href={`tel:${property.owner_phone.replace(/[^\d+]/g, '')}`} className="mt-1 block text-blue-600 hover:underline">{property.owner_phone}</a> : <p className="mt-1 text-slate-700">—</p>}</div>
             </div>
             <div className="flex gap-2 pt-2 border-t border-slate-100">
               <button onClick={() => setEditing(true)} className="flex-1 flex items-center justify-center gap-1.5 border border-slate-200 rounded-xl py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Pencil className="w-3.5 h-3.5" />Edit</button>
@@ -2015,13 +2075,22 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
             price: form.price || null, location: form.location || null,
             bedrooms: parseInt(form.bedrooms) || 0, bathrooms: parseInt(form.bathrooms) || 0,
             area: form.area || null, image_url: form.image_url || null, video_url: form.video_url || null,
+            assigned_staff_id: form.assigned_staff_id || null, owner_phone: form.owner_phone.trim() || null,
           }); }}>
+            {staffError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{staffError}</p>}
             <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
             <div className="grid grid-cols-2 gap-3">
               <select value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['Apartment', 'Villa', 'Office', 'Land', 'Shop'].map((t) => <option key={t}>{t}</option>)}</select>
               <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['For Sale', 'For Rent'].map((s) => <option key={s}>{s}</option>)}</select>
             </div>
             <input placeholder="Location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+            <div className="grid grid-cols-2 gap-3">
+              <select value={form.assigned_staff_id} onChange={(e) => setForm({ ...form, assigned_staff_id: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">
+                <option value="">Select staff member (optional)</option>
+                {staff.map((member) => <option key={member.id} value={member.id}>{member.full_name || 'Unnamed staff'}{member.phone ? ` · ${member.phone}` : ''}</option>)}
+              </select>
+              <input type="tel" placeholder="Owner / contact phone" value={form.owner_phone} onChange={(e) => setForm({ ...form, owner_phone: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+            </div>
             <div className="grid grid-cols-3 gap-3">
               <input placeholder="Price" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
               <input placeholder="Beds" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Save, X, Plus, Upload, Image as ImageIcon, Video } from 'lucide-react'
 import AdminLayout from '../../components/AdminLayout'
@@ -10,9 +10,11 @@ const INIT = {
   title:'', description:'', price:'', price_type:'sale', property_type:'house',
   bedrooms:'', bathrooms:'', area:'', area_unit:'marla', location:'', city:'',
   address:'', features:[] as string[], status:'available', featured:false, bank_loan:false,
+  assigned_staff_id:'', owner_phone:'',
 }
 
 interface ImageSlot { file: File | null; preview: string }
+interface StaffOption { id: string; full_name: string | null; phone: string | null }
 
 export default function AdminAddProperty() {
   const navigate = useNavigate()
@@ -22,8 +24,17 @@ export default function AdminAddProperty() {
   const [videoPreview, setVideoPreview] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [staff, setStaff] = useState<StaffOption[]>([])
   const fileRefs = useRef<(HTMLInputElement | null)[]>([])
   const videoRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    supabase.from('profiles').select('id, full_name, phone').neq('role', 'owner').order('full_name')
+      .then(({ data, error: staffError }) => {
+        if (staffError) setError(`Could not load staff: ${staffError.message}`)
+        else setStaff(data ?? [])
+      })
+  }, [])
 
   const set = (k: string, v: unknown) => setForm(p => ({ ...p, [k]: v }))
   const toggleFeature = (f: string) => set('features', form.features.includes(f) ? form.features.filter(x=>x!==f) : [...form.features,f])
@@ -71,6 +82,7 @@ export default function AdminAddProperty() {
       location:form.location, city:form.city, address:form.address,
       images:uploadedUrls, video_url:videoUrl, features:form.features,
       status:form.status, featured:form.featured, bank_loan:form.bank_loan,
+      assigned_staff_id:form.assigned_staff_id || null, owner_phone:form.owner_phone.trim() || null,
     })
     setLoading(false)
     if (err) setError(err.message)
@@ -129,6 +141,18 @@ export default function AdminAddProperty() {
               <input type="text" required value={form.location} onChange={e=>set('location',e.target.value)} className="input-field" placeholder="e.g. DHA Phase 5"/></div>
             <div className="col-span-2"><label className="label-field">Full Address</label>
               <input type="text" value={form.address} onChange={e=>set('address',e.target.value)} className="input-field" placeholder="e.g. Plot #12, Street 5, DHA Phase 5, Lahore"/></div>
+          </Sec>
+
+          <Sec title="Property Contact">
+            <div><label className="label-field">Assigned Staff Member</label>
+              <select value={form.assigned_staff_id} onChange={e=>set('assigned_staff_id',e.target.value)} className="input-field">
+                <option value="">Select staff member (optional)</option>
+                {staff.map(member=><option key={member.id} value={member.id}>{member.full_name || 'Unnamed staff'}{member.phone ? ` · ${member.phone}` : ''}</option>)}
+              </select>
+            </div>
+            <div><label className="label-field">Owner / Contact Phone</label>
+              <input type="tel" value={form.owner_phone} onChange={e=>set('owner_phone',e.target.value)} className="input-field" placeholder="e.g. 03xx xxxxxxx"/>
+            </div>
           </Sec>
 
           <div className="bg-white rounded-2xl border border-gray-200 p-6">
