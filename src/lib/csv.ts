@@ -41,6 +41,29 @@ export async function parseSpreadsheet(file: File): Promise<Record<string, strin
     return parseCSV(await file.text());
   }
 
+  if (name.endsWith('.rar')) {
+    const unrar = await import('node-unrar-js/esm/index.esm.js');
+    const data = new Uint8Array(await file.arrayBuffer());
+    const extractor = await unrar.createExtractorFromData({ data });
+    const fileList = [...extractor.getFileList().fileHeaders];
+    const supportedNames = fileList
+      .filter((header) => !header.flags.directory)
+      .map((header) => header.name)
+      .filter((filename) => /\.(csv|txt|xlsx|xls)$/i.test(filename));
+    const extractedFiles = [...extractor.extract({}).files];
+
+    for (const supportedName of supportedNames) {
+      const extractedFile = extractedFiles.find((item) =>
+        item.fileHeader.name === supportedName && item.extraction
+      );
+      if (!extractedFile?.extraction) continue;
+      const innerFile = new File([extractedFile.extraction], supportedName);
+      const rows = await parseSpreadsheet(innerFile);
+      if (rows.length) return rows;
+    }
+    return [];
+  }
+
   const { read, utils } = await import('xlsx');
   const workbook = read(await file.arrayBuffer(), { type: 'array', cellDates: true });
   const sheetName = workbook.SheetNames[0];

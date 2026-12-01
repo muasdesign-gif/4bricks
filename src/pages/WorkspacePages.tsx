@@ -1802,8 +1802,16 @@ export function PropertiesWorkspacePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setImportMsg('Importing properties...');
-    const rows = await parseSpreadsheet(file);
-    if (rows.length === 0) { setImportMsg('No valid rows found'); return; }
+    let rows: Record<string, string>[] = [];
+    try {
+      rows = await parseSpreadsheet(file);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not read the file';
+      setImportMsg(`Import failed: ${message}`);
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    if (rows.length === 0) { setImportMsg('No supported CSV or Excel file found inside the archive'); return; }
     const get = (r: Record<string, string>, aliases: string[]) => findCSVValue(r, aliases);
     const staffResult = await supabase.from('profiles').select('id, full_name').neq('role', 'owner');
     const staffByName = new Map(
@@ -1893,11 +1901,11 @@ export function PropertiesWorkspacePage() {
 
   return <div>
     <PageHeader title="Properties" description="Manage the inventory your team is selling and showing." actions={<>
-      <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls" className="hidden" onChange={handleImport} />
+      <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.rar" className="hidden" onChange={handleImport} />
       <ActionButton onClick={() => downloadTemplate('properties-template.csv',
         ['Title', 'Type', 'Status', 'Price', 'Location', 'City', 'Address', 'Bedrooms', 'Bathrooms', 'Area', 'Area Unit', 'Owner Name', 'Owner Phone', 'Assigned Staff', 'Bank Loan'],
         ['Sunset Apartments 3BHK', 'Apartment', 'For Sale', '12 million', 'Gulshan', 'Karachi', 'Block 5, Gulshan', '3', '2', '1200', 'sq ft', 'Ahmad Khan', '03001234567', '', 'No'])}><FileSpreadsheet className="w-3.5 h-3.5" />Template</ActionButton>
-      <ActionButton onClick={() => fileRef.current?.click()}><ArrowUpToLine className="w-3.5 h-3.5" />Bulk Upload Excel / CSV</ActionButton>
+      <ActionButton onClick={() => fileRef.current?.click()}><ArrowUpToLine className="w-3.5 h-3.5" />Bulk Upload Excel / CSV / RAR</ActionButton>
       <ActionButton onClick={handleExport}><ArrowDownToLine className="w-3.5 h-3.5" />Export</ActionButton>
       <ActionButton onClick={printPage}><Printer className="w-3.5 h-3.5" />Print</ActionButton>
       <ActionButton primary onClick={() => setShowAdd(true)}><Plus className="w-3.5 h-3.5" />Add Property</ActionButton>
