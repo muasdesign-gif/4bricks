@@ -1790,10 +1790,10 @@ export function PropertiesWorkspacePage() {
 
   const handleExport = () => {
     exportToCSV('properties.csv',
-      ['Title', 'Type', 'Status', 'Price', 'Location', 'City', 'Address', 'Bedrooms', 'Bathrooms', 'Area', 'Area Unit', 'Owner Name', 'Owner Phone', 'Assigned Staff', 'Bank Loan'],
+      ['Title', 'Type', 'Status', 'Price', 'Location', 'Bedrooms', 'Bathrooms', 'Area', 'Owner Name', 'Owner Phone', 'Assigned Staff', 'Bank Loan'],
       properties.map((p) => [
-        p.title, p.property_type, p.status, p.price, p.location, p.city || '', p.address || '',
-        p.bedrooms, p.bathrooms, p.area, p.area_unit || '', p.owner_name || '', p.owner_phone || '',
+        p.title, p.property_type, p.status, p.price, p.location,
+        p.bedrooms, p.bathrooms, p.area, p.owner_name || '', p.owner_phone || '',
         p.assigned_staff?.full_name || '', p.bank_loan ? 'Yes' : 'No',
       ]));
   };
@@ -1824,7 +1824,6 @@ export function PropertiesWorkspacePage() {
       const bathrooms = get(r, ['Bathrooms', 'Baths', 'Bath Rooms', 'Bathrooms Count', 'Bath Count']);
       const area = get(r, ['Area', 'Size', 'Property Area', 'Covered Area', 'Area Size']);
       const areaValue = get(r, ['Area Value', 'Size Value']);
-      const areaUnit = get(r, ['Area Unit', 'Size Unit']);
       const bankLoan = get(r, ['Bank Loan', 'Bank Loan Available', 'Loan']);
       const assignedStaffName = get(r, ['Assigned Staff', 'Assigned Staff Member', 'Agent']);
       const loanEnabled = ['yes', 'y', 'true', '1', 'available'].includes(bankLoan.toLowerCase());
@@ -1835,12 +1834,9 @@ export function PropertiesWorkspacePage() {
         status: get(r, ['Status', 'Purpose']) || 'For Sale',
         price: get(r, ['Price', 'Demand', 'Demand PKR']) || null,
         location: get(r, ['Location', 'Area Society', 'Area / Society']) || null,
-        city: get(r, ['City']) || null,
-        address: get(r, ['Address', 'Address Landmark', 'Full Address']) || null,
         bedrooms: bedrooms ? parseInt(bedrooms) || 0 : 0,
         bathrooms: bathrooms ? parseInt(bathrooms) || 0 : 0,
         area: areaValue || area || null,
-        area_unit: areaUnit || null,
         owner_name: get(r, ['Owner Name']) || null,
         owner_phone: get(r, ['Owner Phone', 'Owner Contact', 'Owner / Contact Phone', 'Contact Phone']) || null,
         assigned_staff_id: staffByName.get(assignedStaffName.toLowerCase()) || null,
@@ -1850,7 +1846,7 @@ export function PropertiesWorkspacePage() {
       };
     });
     const { error } = await supabase.from('properties').insert(toInsert);
-    if (error) setImportMsg('Import failed. Check CSV format.');
+    if (error) setImportMsg(`Import failed: ${error.message}${error.details ? ` — ${error.details}` : ''}`);
     else { setImportMsg(`Imported ${toInsert.length} properties (pending CEO approval)`); reload(); }
     if (fileRef.current) fileRef.current.value = '';
   };
@@ -1903,8 +1899,8 @@ export function PropertiesWorkspacePage() {
     <PageHeader title="Properties" description="Manage the inventory your team is selling and showing." actions={<>
       <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.rar" className="hidden" onChange={handleImport} />
       <ActionButton onClick={() => downloadTemplate('properties-template.csv',
-        ['Title', 'Type', 'Status', 'Price', 'Location', 'City', 'Address', 'Bedrooms', 'Bathrooms', 'Area', 'Area Unit', 'Owner Name', 'Owner Phone', 'Assigned Staff', 'Bank Loan'],
-        ['Sunset Apartments 3BHK', 'Apartment', 'For Sale', '12 million', 'Gulshan', 'Karachi', 'Block 5, Gulshan', '3', '2', '1200', 'sq ft', 'Ahmad Khan', '03001234567', '', 'No'])}><FileSpreadsheet className="w-3.5 h-3.5" />Template</ActionButton>
+        ['Title', 'Type', 'Status', 'Price', 'Location', 'Bedrooms', 'Bathrooms', 'Area', 'Owner Name', 'Owner Phone', 'Assigned Staff', 'Bank Loan'],
+        ['Sunset Apartments 3BHK', 'Apartment', 'For Sale', '12 million', 'Gulshan, Karachi', '3', '2', '1200 sq ft', 'Ahmad Khan', '03001234567', '', 'No'])}><FileSpreadsheet className="w-3.5 h-3.5" />Template</ActionButton>
       <ActionButton onClick={() => fileRef.current?.click()}><ArrowUpToLine className="w-3.5 h-3.5" />Bulk Upload Excel / CSV / RAR</ActionButton>
       <ActionButton onClick={handleExport}><ArrowDownToLine className="w-3.5 h-3.5" />Export</ActionButton>
       <ActionButton onClick={printPage}><Printer className="w-3.5 h-3.5" />Print</ActionButton>
