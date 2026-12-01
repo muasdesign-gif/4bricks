@@ -30,6 +30,7 @@ interface PropertyFormData {
   image_url: string;
   video_url: string;
   assigned_staff_id: string;
+  owner_name: string;
   owner_phone: string;
   bank_loan: boolean;
 }
@@ -1830,6 +1831,7 @@ export function PropertiesWorkspacePage() {
       image_url: data.image_url || null,
       video_url: data.video_url || null,
       assigned_staff_id: data.assigned_staff_id || null,
+      owner_name: data.owner_name.trim() || null,
       owner_phone: data.owner_phone || null,
       approved: false,
       created_by: user!.id,
@@ -1854,7 +1856,7 @@ export function PropertiesWorkspacePage() {
 
   const filteredProperties = useMemo(() => properties.filter((property) => searchableMatch([
     property.title, property.property_type, property.status, property.price || '', property.location || '', property.area || '', String(property.bedrooms), String(property.bathrooms),
-    property.owner_phone || '', property.assigned_staff?.phone || '', property.bank_loan ? 'Bank Loan Available' : '',
+    property.owner_name || '', property.owner_phone || '', property.assigned_staff?.phone || '', property.bank_loan ? 'Bank Loan Available' : '',
   ], search)), [properties, search]);
 
   if (loading) return <div className="p-8 text-center text-sm text-slate-400">Loading properties...</div>;
@@ -1918,7 +1920,7 @@ export function PropertiesWorkspacePage() {
 }
 
 function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (data: PropertyFormData) => Promise<void> }) {
-  const [form, setForm] = useState<PropertyFormData>({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', image_url: '', video_url: '', assigned_staff_id: '', owner_phone: '', bank_loan: false });
+  const [form, setForm] = useState<PropertyFormData>({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', image_url: '', video_url: '', assigned_staff_id: '', owner_name: '', owner_phone: '', bank_loan: false });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -1992,9 +1994,11 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
           </select>
           <input type="tel" placeholder="Owner / contact phone" value={form.owner_phone} onChange={(e) => setForm({ ...form, owner_phone: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
         </div>
-        <div className="grid grid-cols-3 gap-4">
+        <input placeholder="Owner name" value={form.owner_name} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <input placeholder="Price" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
-          <input placeholder="Beds" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+          <input type="number" min="0" placeholder="Bedrooms" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+          <input type="number" min="0" placeholder="Bathrooms" value={form.bathrooms} onChange={(e) => setForm({ ...form, bathrooms: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
           <input placeholder="Area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
         </div>
         <div className="space-y-2">
@@ -2030,6 +2034,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     price: property.price || '',
     location: property.location || '',
     assigned_staff_id: property.assigned_staff_id || '',
+    owner_name: property.owner_name || '',
     owner_phone: property.owner_phone || '',
     bedrooms: String(property.bedrooms),
     bathrooms: String(property.bathrooms),
@@ -2088,6 +2093,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
               <div><p className="text-[10px] uppercase text-slate-400">Bathrooms</p><p className="mt-1 text-slate-700">{property.bathrooms}</p></div>
               <div><p className="text-[10px] uppercase text-slate-400">Area</p><p className="mt-1 text-slate-700">{property.area || '—'}</p></div>
               <div><p className="text-[10px] uppercase text-slate-400">Assigned staff</p><p className="mt-1 text-slate-700">{property.assigned_staff?.full_name || '—'}</p>{property.assigned_staff?.phone && <a href={`tel:${property.assigned_staff.phone.replace(/[^\d+]/g, '')}`} className="text-blue-600 hover:underline">{property.assigned_staff.phone}</a>}</div>
+              <div><p className="text-[10px] uppercase text-slate-400">Owner name</p><p className="mt-1 text-slate-700">{property.owner_name || '—'}</p></div>
               <div><p className="text-[10px] uppercase text-slate-400">Owner / contact phone</p>{property.owner_phone ? <a href={`tel:${property.owner_phone.replace(/[^\d+]/g, '')}`} className="mt-1 block text-blue-600 hover:underline">{property.owner_phone}</a> : <p className="mt-1 text-slate-700">—</p>}</div>
             </div>
             <div className="flex gap-2 pt-2 border-t border-slate-100">
@@ -2101,7 +2107,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
             price: form.price || null, location: form.location || null,
             bedrooms: parseInt(form.bedrooms) || 0, bathrooms: parseInt(form.bathrooms) || 0,
             area: form.area || null, image_url: form.image_url || null, video_url: form.video_url || null,
-            assigned_staff_id: form.assigned_staff_id || null, owner_phone: form.owner_phone.trim() || null,
+            assigned_staff_id: form.assigned_staff_id || null, owner_name: form.owner_name.trim() || null, owner_phone: form.owner_phone.trim() || null,
           }); }}>
             {staffError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{staffError}</p>}
             <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
@@ -2117,9 +2123,11 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
               </select>
               <input type="tel" placeholder="Owner / contact phone" value={form.owner_phone} onChange={(e) => setForm({ ...form, owner_phone: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <input placeholder="Owner name" value={form.owner_name} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <input placeholder="Price" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
-              <input placeholder="Beds" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+              <input type="number" min="0" placeholder="Bedrooms" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+              <input type="number" min="0" placeholder="Bathrooms" value={form.bathrooms} onChange={(e) => setForm({ ...form, bathrooms: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
               <input placeholder="Area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
             </div>
             <div className="space-y-2">

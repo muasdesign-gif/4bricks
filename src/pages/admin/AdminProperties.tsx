@@ -16,6 +16,7 @@ interface PropertyStaffContact {
 export default function AdminProperties() {
   const [properties, setProperties] = useState<(Property & {
     assigned_staff: PropertyStaffContact | null
+    owner_name: string | null
     owner_phone: string | null
   })[]>([])
   const [loading, setLoading] = useState(true)
@@ -119,10 +120,10 @@ export default function AdminProperties() {
                       {p.featured && <Star size={12} className="text-gold-500 flex-shrink-0" fill="currentColor"/>}
                     </div>
                     <p className="text-xs text-gray-400 capitalize">{p.price_type==='sale'?'For Sale':'For Rent'} · {p.property_type}</p>
-                    {(p.assigned_staff || p.owner_phone) && (
+                    {(p.assigned_staff || p.owner_name || p.owner_phone) && (
                       <div className="mt-1.5 space-y-0.5">
                         {p.assigned_staff && <p className="text-xs text-gray-500">Assigned: {p.assigned_staff.full_name || 'Unnamed staff'}{p.assigned_staff.phone ? ` · ${p.assigned_staff.phone}` : ''}</p>}
-                        {p.owner_phone && <a href={`tel:${p.owner_phone.replace(/[^\d+]/g, '')}`} className="block text-xs text-blue-600 hover:underline">Owner: {p.owner_phone}</a>}
+                        {(p.owner_name || p.owner_phone) && <p className="block text-xs text-blue-600">{p.owner_name ? `Owner: ${p.owner_name}` : 'Owner'}{p.owner_phone ? ` · ` : ''}{p.owner_phone && <a href={`tel:${p.owner_phone.replace(/[^\d+]/g, '')}`} className="hover:underline">{p.owner_phone}</a>}</p>}
                       </div>
                     )}
                   </div>

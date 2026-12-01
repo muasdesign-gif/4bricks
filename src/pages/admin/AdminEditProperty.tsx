@@ -51,6 +51,7 @@ export default function AdminEditProperty() {
           bedrooms: data.bedrooms !== null ? String(data.bedrooms) : '',
           bathrooms: data.bathrooms !== null ? String(data.bathrooms) : '',
           assigned_staff_id: data.assigned_staff_id ?? '',
+          owner_name: data.owner_name ?? '',
           owner_phone: data.owner_phone ?? '',
         })
         const existing: ImageSlot[] = (data.images as string[]).map(url => ({ file: null, preview: url, existingUrl: url }))
@@ -140,6 +141,7 @@ export default function AdminEditProperty() {
       images: finalUrls, video_url: videoUrl, features: form.features,
       status: form.status, featured: form.featured, bank_loan: form.bank_loan,
       assigned_staff_id: form.assigned_staff_id || null,
+      owner_name: typeof form.owner_name === 'string' ? form.owner_name.trim() || null : null,
       owner_phone: typeof form.owner_phone === 'string' ? form.owner_phone.trim() || null : null,
       updated_at: new Date().toISOString(),
     }).eq('id', id!)
@@ -215,6 +217,9 @@ export default function AdminEditProperty() {
             </div>
             <div><label className="label-field">Owner / Contact Phone</label>
               <input type="tel" value={form.owner_phone as string} onChange={e=>set('owner_phone',e.target.value)} className="input-field" placeholder="e.g. 03xx xxxxxxx"/>
+            </div>
+            <div className="col-span-2"><label className="label-field">Owner Name</label>
+              <input type="text" value={form.owner_name as string} onChange={e=>set('owner_name',e.target.value)} className="input-field" placeholder="e.g. Ahmad Khan"/>
             </div>
           </Sec>
 

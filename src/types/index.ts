@@ -92,6 +92,7 @@ export interface Property {
   bank_loan?: boolean;
   assigned_staff_id?: string | null;
   assigned_staff?: { id: string; full_name: string | null; phone: string | null } | null;
+  owner_name?: string | null;
   owner_phone?: string | null;
   price: string | null;
   location: string | null;

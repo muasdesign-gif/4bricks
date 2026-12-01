@@ -10,7 +10,7 @@ const INIT = {
   title:'', description:'', price:'', price_type:'sale', property_type:'house',
   bedrooms:'', bathrooms:'', area:'', area_unit:'marla', location:'', city:'',
   address:'', features:[] as string[], status:'available', featured:false, bank_loan:false,
-  assigned_staff_id:'', owner_phone:'',
+  assigned_staff_id:'', owner_name:'', owner_phone:'',
 }
 
 interface ImageSlot { file: File | null; preview: string }
@@ -82,7 +82,7 @@ export default function AdminAddProperty() {
       location:form.location, city:form.city, address:form.address,
       images:uploadedUrls, video_url:videoUrl, features:form.features,
       status:form.status, featured:form.featured, bank_loan:form.bank_loan,
-      assigned_staff_id:form.assigned_staff_id || null, owner_phone:form.owner_phone.trim() || null,
+      assigned_staff_id:form.assigned_staff_id || null, owner_name:form.owner_name.trim() || null, owner_phone:form.owner_phone.trim() || null,
     })
     setLoading(false)
     if (err) setError(err.message)
@@ -152,6 +152,9 @@ export default function AdminAddProperty() {
             </div>
             <div><label className="label-field">Owner / Contact Phone</label>
               <input type="tel" value={form.owner_phone} onChange={e=>set('owner_phone',e.target.value)} className="input-field" placeholder="e.g. 03xx xxxxxxx"/>
+            </div>
+            <div className="col-span-2"><label className="label-field">Owner Name</label>
+              <input type="text" value={form.owner_name} onChange={e=>set('owner_name',e.target.value)} className="input-field" placeholder="e.g. Ahmad Khan"/>
             </div>
           </Sec>
 
