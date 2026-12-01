@@ -1859,8 +1859,51 @@ export function PropertiesWorkspacePage() {
         created_by: user!.id,
       };
     });
-    const { error } = await supabase.from('properties').insert(toInsert);
-    if (error) setImportMsg(`Import failed: ${error.message}${error.details ? ` — ${error.details}` : ''}`);
+    const { data: existingRows, error: existingError } = await supabase
+      .from('properties')
+      .select('id, title')
+      .eq('approved', false);
+    if (existingError) {
+      setImportMsg(`Could not check existing properties: ${existingError.message}`);
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+
+    const existingByTitle = new Map(
+      (existingRows || []).map((item: { id: string; title: string }) => [item.title.trim().toLowerCase(), item.id])
+    );
+    const toUpdate: typeof toInsert = [];
+    const unmatched: typeof toInsert = [];
+    for (const item of toInsert) {
+      if (existingByTitle.has(item.title.trim().toLowerCase())) toUpdate.push(item);
+      else unmatched.push(item);
+    }
+
+    let importError: { message: string; details?: string } | null = null;
+    for (const item of toUpdate) {
+      const id = existingByTitle.get(item.title.trim().toLowerCase());
+      if (!id) continue;
+      const { error } = await supabase.from('properties').update({
+        property_type: item.property_type,
+        status: item.status,
+        price: item.price,
+        location: item.location,
+        bedrooms: item.bedrooms,
+        bathrooms: item.bathrooms,
+        area: item.area,
+        owner_name: item.owner_name,
+        owner_phone: item.owner_phone,
+        bank_loan: item.bank_loan,
+      }).eq('id', id);
+      if (error) { importError = error; break; }
+    }
+
+    if (!importError && unmatched.length) {
+      const { error } = await supabase.from('properties').insert(unmatched);
+      if (error) importError = error;
+    }
+
+    if (importError) setImportMsg(`Import failed: ${importError.message}${importError.details ? ` — ${importError.details}` : ''}`);
     else {
       const priceCount = toInsert.filter((item) => item.price).length;
       const bathroomCount = toInsert.filter((item) => item.bathrooms > 0).length;
