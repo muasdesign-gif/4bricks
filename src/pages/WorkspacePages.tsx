@@ -1812,7 +1812,18 @@ export function PropertiesWorkspacePage() {
       return;
     }
     if (rows.length === 0) { setImportMsg('No supported CSV or Excel file found inside the archive'); return; }
-    const get = (r: Record<string, string>, aliases: string[]) => findCSVValue(r, aliases);
+    const get = (r: Record<string, string>, aliases: string[]) => {
+      const direct = findCSVValue(r, aliases);
+      if (direct) return direct;
+      const normalizedAliases = aliases.map((alias) => alias.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
+      for (const [key, value] of Object.entries(r)) {
+        const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (normalizedAliases.includes(normalizedKey) && String(value ?? '').trim()) {
+          return String(value).trim();
+        }
+      }
+      return '';
+    };
     const staffResult = await supabase.from('profiles').select('id, full_name').neq('role', 'owner');
     const staffByName = new Map(
       (staffResult.data || []).map((member: { id: string; full_name: string | null }) =>
@@ -1820,8 +1831,11 @@ export function PropertiesWorkspacePage() {
       )
     );
     const toInsert = rows.map((r) => {
-      const bedrooms = get(r, ['Bedrooms', 'Beds', 'Bed Rooms', 'Bedrooms Count', 'Bed Count']);
-      const bathrooms = get(r, ['Bathrooms', 'Baths', 'Bath Rooms', 'Bathrooms Count', 'Bath Count']);
+      const title = get(r, ['Title', 'Name', 'Property Title', 'Property Details']) || 'Untitled';
+      const titleBedMatch = title.match(/(?:^|[^0-9])([0-9]+)\s*(?:bed|bedroom)/i);
+      const titleBathMatch = title.match(/(?:^|[^0-9])([0-9]+)\s*(?:bath|bathroom)/i);
+      const bedrooms = get(r, ['Bedrooms', 'Beds', 'Bed Rooms', 'Bedrooms Count', 'Bed Count']) || titleBedMatch?.[1] || '';
+      const bathrooms = get(r, ['Bathrooms', 'Baths', 'Bath Rooms', 'Bathrooms Count', 'Bath Count']) || titleBathMatch?.[1] || '';
       const area = get(r, ['Area', 'Size', 'Property Area', 'Covered Area', 'Area Size']);
       const areaValue = get(r, ['Area Value', 'Size Value']);
       const bankLoan = get(r, ['Bank Loan', 'Bank Loan Available', 'Loan']);
@@ -1829,7 +1843,7 @@ export function PropertiesWorkspacePage() {
       const loanEnabled = ['yes', 'y', 'true', '1', 'available'].includes(bankLoan.toLowerCase());
 
       return {
-        title: get(r, ['Title', 'Name', 'Property Title', 'Property Details']) || 'Untitled',
+        title,
         property_type: get(r, ['Property Type', 'Type']) || 'Apartment',
         status: get(r, ['Status', 'Purpose']) || 'For Sale',
         price: get(r, ['Price', 'Demand', 'Demand PKR']) || null,
@@ -1837,8 +1851,8 @@ export function PropertiesWorkspacePage() {
         bedrooms: bedrooms ? parseInt(bedrooms) || 0 : 0,
         bathrooms: bathrooms ? parseInt(bathrooms) || 0 : 0,
         area: areaValue || area || null,
-        owner_name: get(r, ['Owner Name']) || null,
-        owner_phone: get(r, ['Owner Phone', 'Owner Contact', 'Owner / Contact Phone', 'Contact Phone']) || null,
+        owner_name: get(r, ['Owner Name', 'Main Owner Name', 'Main Owner', 'Owner']) || null,
+        owner_phone: get(r, ['Owner Phone', 'Owner Contact', 'Owner / Contact Phone', 'Contact Phone', 'Owner Number', 'Mobile']) || null,
         assigned_staff_id: staffByName.get(assignedStaffName.toLowerCase()) || null,
         bank_loan: loanEnabled,
         approved: false,
@@ -1847,7 +1861,13 @@ export function PropertiesWorkspacePage() {
     });
     const { error } = await supabase.from('properties').insert(toInsert);
     if (error) setImportMsg(`Import failed: ${error.message}${error.details ? ` — ${error.details}` : ''}`);
-    else { setImportMsg(`Imported ${toInsert.length} properties (pending CEO approval)`); reload(); }
+    else {
+      const priceCount = toInsert.filter((item) => item.price).length;
+      const bathroomCount = toInsert.filter((item) => item.bathrooms > 0).length;
+      const ownerNameCount = toInsert.filter((item) => item.owner_name).length;
+      setImportMsg(`Imported ${toInsert.length} properties — ${priceCount} prices, ${bathroomCount} bathroom values${ownerNameCount ? `, ${ownerNameCount} owner names` : ', no owner-name column in file'} (pending CEO approval)`);
+      reload();
+    }
     if (fileRef.current) fileRef.current.value = '';
   };
 
