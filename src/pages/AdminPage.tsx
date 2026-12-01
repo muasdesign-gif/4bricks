@@ -19,11 +19,11 @@ export default function AdminPage() {
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [showAddAgent, setShowAddAgent] = useState(false);
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<Set<string>>(new Set());
   const [bulkMemberId, setBulkMemberId] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const leadFileRef = useRef<HTMLInputElement>(null);
-  const propFileRef = useRef<HTMLInputElement>(null);
 
   const activeAgents = agents.filter((a) => a.status === 'Active');
   const activeStaff = profiles.filter((profile) => profile.role !== 'owner' && profile.is_active);
@@ -83,8 +83,33 @@ export default function AdminPage() {
     reloadProperties();
   };
 
-  const removeProperty = async (id: string) => {
-    await supabase.from('properties').delete().eq('id', id);
+  const removeProperties = async (ids: string[], confirmationMessage: string) => {
+    if (ids.length === 0 || !window.confirm(confirmationMessage)) return;
+
+    let deletedCount = 0;
+    for (let index = 0; index < ids.length; index += 100) {
+      const batch = ids.slice(index, index + 100);
+      const { data: deletedRows, error } = await supabase
+        .from('properties')
+        .delete()
+        .in('id', batch)
+        .select('id');
+      if (error) {
+        setSelectedPropertyIds(new Set());
+        reloadProperties();
+        window.alert(`Deleted ${deletedCount} of ${ids.length} properties. The remaining properties could not be deleted: ${error.message}`);
+        return;
+      }
+      deletedCount += deletedRows.length;
+      if (deletedRows.length !== batch.length) {
+        setSelectedPropertyIds(new Set());
+        reloadProperties();
+        window.alert(`Only ${deletedCount} of ${ids.length} properties were deleted. Some records were not found or your account does not have permission to delete them.`);
+        return;
+      }
+    }
+
+    setSelectedPropertyIds(new Set());
     reloadProperties();
   };
 
@@ -196,31 +221,6 @@ export default function AdminPage() {
     if (error) setImportMsg('Import failed. Check CSV format.');
     else { setImportMsg(`Imported ${toInsert.length} leads successfully`); reloadLeads(); }
     if (leadFileRef.current) leadFileRef.current.value = '';
-  };
-
-  const handlePropertyBulkImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const rows = parseCSV(text);
-    if (rows.length === 0) { setImportMsg('No valid rows found'); return; }
-    const { data: { user } } = await supabase.auth.getUser();
-    const toInsert = rows.map((r) => ({
-      title: r.title || r.name || 'Untitled',
-      property_type: r.type || r['property type'] || 'Apartment',
-      status: r.status || 'For Sale',
-      price: r.price || null,
-      location: r.location || null,
-      bedrooms: parseInt(r.bedrooms) || 0,
-      bathrooms: parseInt(r.bathrooms) || 0,
-      area: r.area || null,
-      approved: true,
-      created_by: user!.id,
-    }));
-    const { error } = await supabase.from('properties').insert(toInsert);
-    if (error) setImportMsg('Import failed. Check CSV format.');
-    else { setImportMsg(`Imported ${toInsert.length} properties successfully`); reloadProperties(); }
-    if (propFileRef.current) propFileRef.current.value = '';
   };
 
   const tabs: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -415,17 +415,45 @@ export default function AdminPage() {
       {activeTab === 'properties' && (
         <div className="space-y-6">
           <div className="flex justify-end gap-2 flex-wrap">
-            <input ref={propFileRef} type="file" className="hidden" onChange={handlePropertyBulkImport} />
-            <button onClick={() => downloadTemplate('properties-template.csv', ['Title', 'Type', 'Status', 'Price', 'Location', 'Bedrooms', 'Bathrooms', 'Area'], ['Sunset Apartments 3BHK', 'Apartment', 'For Sale', '12 million', 'Gulshan, Karachi', '3', '2', '1200 sqft'])} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white text-gray-600 border border-gray-200 hover:border-gray-300"><FileSpreadsheet className="w-4 h-4" />Template</button>
-            <button onClick={() => propFileRef.current?.click()} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white text-gray-600 border border-gray-200 hover:border-gray-300"><ArrowUpToLine className="w-4 h-4" />Bulk Upload Properties</button>
+            <button
+              onClick={() => removeProperties([...selectedPropertyIds], `Delete ${selectedPropertyIds.size} selected properties? This cannot be undone.`)}
+              disabled={selectedPropertyIds.size === 0}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+            ><Trash2 className="w-4 h-4" />Delete Selected ({selectedPropertyIds.size})</button>
+            <button
+              onClick={() => removeProperties(properties.map((property) => property.id), `Delete all ${properties.length} properties? This cannot be undone.`)}
+              disabled={properties.length === 0}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-red-600 text-white border border-red-600 hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            ><Trash2 className="w-4 h-4" />Delete All</button>
           </div>
           <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-              <div><h2 className="text-lg font-bold text-gray-900">Property Approvals</h2><p className="text-sm text-gray-500 mt-0.5">Review and approve new listings</p></div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  aria-label="Select all properties"
+                  checked={properties.length > 0 && selectedPropertyIds.size === properties.length}
+                  onChange={(e) => setSelectedPropertyIds(e.target.checked ? new Set(properties.map((property) => property.id)) : new Set())}
+                  className="h-4 w-4 accent-slate-700"
+                />
+                <div><h2 className="text-lg font-bold text-gray-900">Property Approvals</h2><p className="text-sm text-gray-500 mt-0.5">Select properties to delete, or review and approve new listings</p></div>
+              </div>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-600">{pendingProperties.length} pending</span>
             </div>
             <div className="divide-y divide-gray-50">{properties.map((prop) => (
               <div key={prop.id} className="px-6 py-4 flex items-center gap-4 hover:bg-gray-50">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${prop.title}`}
+                  checked={selectedPropertyIds.has(prop.id)}
+                  onChange={() => setSelectedPropertyIds((current) => {
+                    const next = new Set(current);
+                    if (next.has(prop.id)) next.delete(prop.id);
+                    else next.add(prop.id);
+                    return next;
+                  })}
+                  className="h-4 w-4 shrink-0 accent-slate-700"
+                />
                 {prop.image_url ? <img src={prop.image_url} alt={prop.title} className="w-16 h-16 rounded-xl object-cover shrink-0" /> : <div className="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0"><Building2 className="w-6 h-6 text-slate-400" /></div>}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1"><p className="text-sm font-medium text-gray-800 truncate">{prop.title}</p>{prop.approved ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Approved</span> : <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600">Pending</span>}</div>
@@ -433,7 +461,7 @@ export default function AdminPage() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {!prop.approved && <button onClick={() => approveProperty(prop.id)} className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 border border-emerald-200 whitespace-nowrap"><CheckCircle2 className="w-3.5 h-3.5" />Approve</button>}
-                  <button onClick={() => removeProperty(prop.id)} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                  <button onClick={() => removeProperties([prop.id], `Delete "${prop.title}"? This cannot be undone.`)} aria-label={`Delete ${prop.title}`} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
             ))}{properties.length === 0 && <div className="p-8 text-center text-sm text-gray-400">No properties yet.</div>}</div>

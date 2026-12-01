@@ -18,6 +18,21 @@ import type { Page, Lead, Property, Profile, Attendance } from '@/types';
 
 interface WorkspacePageProps { onNavigate: (page: Page) => void }
 interface PropertyStaffOption { id: string; full_name: string | null; phone: string | null; role?: string }
+interface PropertyFormData {
+  title: string;
+  type: string;
+  status: string;
+  price: string;
+  location: string;
+  bedrooms: string;
+  bathrooms: string;
+  area: string;
+  image_url: string;
+  video_url: string;
+  assigned_staff_id: string;
+  owner_phone: string;
+  bank_loan: boolean;
+}
 
 function initialsOf(name: string) {
   return name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
@@ -55,7 +70,7 @@ function timeAgo(dateStr: string): string {
 }
 
 function normalizeSearch(value: string): string {
-  return value.toLocaleLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 function searchableMatch(values: string[], query: string): boolean {
@@ -1801,11 +1816,12 @@ export function PropertiesWorkspacePage() {
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const handleAdd = async (data: Record<string, string>) => {
+  const handleAdd = async (data: PropertyFormData) => {
     const { error } = await supabase.from('properties').insert({
       title: data.title,
       property_type: data.type,
       status: data.status || 'For Sale',
+      bank_loan: data.bank_loan,
       price: data.price || null,
       location: data.location || null,
       bedrooms: parseInt(data.bedrooms) || 0,
@@ -1838,6 +1854,7 @@ export function PropertiesWorkspacePage() {
 
   const filteredProperties = useMemo(() => properties.filter((property) => searchableMatch([
     property.title, property.property_type, property.status, property.price || '', property.location || '', property.area || '', String(property.bedrooms), String(property.bathrooms),
+    property.owner_phone || '', property.assigned_staff?.phone || '', property.bank_loan ? 'Bank Loan Available' : '',
   ], search)), [properties, search]);
 
   if (loading) return <div className="p-8 text-center text-sm text-slate-400">Loading properties...</div>;
@@ -1853,8 +1870,8 @@ export function PropertiesWorkspacePage() {
     </>} />
     {importMsg && <div className="mt-3 rounded-xl bg-slate-50 px-4 py-2.5 text-xs text-slate-700 flex items-center justify-between"><span>{importMsg}</span><button onClick={() => setImportMsg(null)} className="text-slate-400 hover:text-slate-600"><X className="w-3 h-3" /></button></div>}
     <div className="mt-4 bg-white border border-slate-100 rounded-2xl p-3">
-      <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} className="w-full border border-slate-200 rounded-xl py-3 pl-10 pr-3 text-sm outline-none focus:border-slate-400" placeholder="Search properties, areas, blocks, type, price..." /></div>
-      <p className="text-[10px] text-slate-400 mt-2">Search works across the full listing, even if you leave out spaces.</p>
+      <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input value={search} onChange={(e) => setSearch(e.target.value)} className="w-full border border-slate-200 rounded-xl py-3 pl-10 pr-3 text-sm outline-none focus:border-slate-400" placeholder="Search property, area, price, or contact phone..." /></div>
+      <p className="text-[10px] text-slate-400 mt-2">Search matches contact numbers with or without spaces or punctuation.</p>
     </div>
     <p className="text-xs text-slate-500 mt-4">{filteredProperties.length} properties</p>
     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -1865,6 +1882,7 @@ export function PropertiesWorkspacePage() {
           <div className="p-4">
             <div className="flex justify-between gap-2"><h3 className="text-sm font-semibold text-slate-900 line-clamp-1">{property.title}</h3>{user?.isOwner && !property.approved && <Badge tone="orange">Pending</Badge>}</div>
             <p className="text-xs text-slate-500 mt-2">{property.location || '—'}</p>
+            {property.bank_loan && <span className="inline-flex mt-2 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Bank Loan Available</span>}
             {property.assigned_staff && (
               <p className="mt-1 text-[10px] text-slate-500">
                 Assigned to {property.assigned_staff.full_name || 'Unnamed staff'}
@@ -1899,8 +1917,8 @@ export function PropertiesWorkspacePage() {
   </div>;
 }
 
-function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (data: Record<string, string>) => Promise<void> }) {
-  const [form, setForm] = useState({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', image_url: '', video_url: '', assigned_staff_id: '', owner_phone: '' });
+function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (data: PropertyFormData) => Promise<void> }) {
+  const [form, setForm] = useState<PropertyFormData>({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', image_url: '', video_url: '', assigned_staff_id: '', owner_phone: '', bank_loan: false });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -1955,9 +1973,17 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
         {saveError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{saveError}</p>}
         <input required placeholder="Property title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
         <div className="grid grid-cols-2 gap-4">
-          <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['Apartment', 'Villa', 'Office', 'Land', 'Shop'].map((t) => <option key={t}>{t}</option>)}</select>
-          <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['For Sale', 'For Rent'].map((s) => <option key={s}>{s}</option>)}</select>
+          <label className="block text-xs font-semibold text-slate-600">Property Type
+            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['Apartment', 'House', 'Flat', 'Villa', 'Office', 'Land', 'Shop'].map((type) => <option key={type}>{type}</option>)}</select>
+          </label>
+          <label className="block text-xs font-semibold text-slate-600">Purpose
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="mt-1 w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['For Sale', 'For Rent'].map((purpose) => <option key={purpose}>{purpose}</option>)}</select>
+          </label>
         </div>
+        <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
+          <input type="checkbox" checked={form.bank_loan} onChange={(e) => setForm({ ...form, bank_loan: e.target.checked })} className="h-4 w-4 accent-slate-700" />
+          Bank Loan Available
+        </label>
         <input placeholder="Location (e.g. DHA, Karachi)" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
         <div className="grid grid-cols-2 gap-4">
           <select value={form.assigned_staff_id} onChange={(e) => setForm({ ...form, assigned_staff_id: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm">
