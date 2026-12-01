@@ -96,6 +96,9 @@ export interface Property {
   owner_phone?: string | null;
   price: string | null;
   location: string | null;
+  city?: string | null;
+  address?: string | null;
+  area_unit?: string | null;
   bedrooms: number;
   bathrooms: number;
   area: string | null;

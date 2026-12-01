@@ -35,6 +35,36 @@ export function findCSVValue(row: Record<string, string>, aliases: string[]): st
   return '';
 }
 
+export async function parseSpreadsheet(file: File): Promise<Record<string, string>[]> {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.csv') || name.endsWith('.txt')) {
+    return parseCSV(await file.text());
+  }
+
+  const { read, utils } = await import('xlsx');
+  const workbook = read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  const sheetName = workbook.SheetNames[0];
+  if (!sheetName) return [];
+
+  const matrix = utils.sheet_to_json<(string | number | boolean | null)[]>(workbook.Sheets[sheetName], {
+    header: 1,
+    defval: '',
+    raw: false,
+  });
+  if (matrix.length < 2) return [];
+
+  const headers = (matrix[0] || []).map((value) => normalizeHeader(String(value ?? '')));
+  return matrix.slice(1)
+    .filter((row) => row.some((value) => String(value ?? '').trim()))
+    .map((row) => {
+      const record: Record<string, string> = {};
+      headers.forEach((header, index) => {
+        record[header] = String(row[index] ?? '').trim();
+      });
+      return record;
+    });
+}
+
 function parseRow(row: string, delimiter = ','): string[] {
   const result: string[] = [];
   let current = '';
@@ -60,7 +90,13 @@ function parseRow(row: string, delimiter = ','): string[] {
 }
 
 export function downloadTemplate(filename: string, headers: string[], sampleRow: (string | number)[]) {
-  const csv = [headers.join(','), sampleRow.join(',')].join('\n');
+  const escape = (value: string | number) => {
+    const text = String(value);
+    return text.includes(',') || text.includes('"') || text.includes('\n')
+      ? `"${text.replace(/"/g, '""')}"`
+      : text;
+  };
+  const csv = [headers.map(escape).join(','), sampleRow.map(escape).join(',')].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

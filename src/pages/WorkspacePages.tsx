@@ -10,7 +10,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useLeads, useProperties, useMessages, useAttendance, useProfiles, useSharedContacts } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
-import { parseCSV, findCSVValue, exportToCSV, downloadTemplate } from '@/lib/csv';
+import { parseCSV, parseSpreadsheet, findCSVValue, exportToCSV, downloadTemplate } from '@/lib/csv';
 import { uploadPropertyMedia, uploadAvatar } from '@/lib/upload';
 import { parseContactsPDF } from '@/lib/pdf';
 import { formatTime12Hour, localDayKey, localDayRange, localMonthRange } from '@/lib/time';
@@ -1789,28 +1789,58 @@ export function PropertiesWorkspacePage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleExport = () => {
-    exportToCSV('properties.csv', ['Title', 'Type', 'Status', 'Price', 'Location', 'Bedrooms', 'Bathrooms', 'Area'],
-      properties.map((p) => [p.title, p.property_type, p.status, p.price, p.location, p.bedrooms, p.bathrooms, p.area]));
+    exportToCSV('properties.csv',
+      ['Title', 'Type', 'Status', 'Price', 'Location', 'City', 'Address', 'Bedrooms', 'Bathrooms', 'Area', 'Area Unit', 'Owner Name', 'Owner Phone', 'Assigned Staff', 'Bank Loan'],
+      properties.map((p) => [
+        p.title, p.property_type, p.status, p.price, p.location, p.city || '', p.address || '',
+        p.bedrooms, p.bathrooms, p.area, p.area_unit || '', p.owner_name || '', p.owner_phone || '',
+        p.assigned_staff?.full_name || '', p.bank_loan ? 'Yes' : 'No',
+      ]));
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    const rows = parseCSV(text);
+    setImportMsg('Importing properties...');
+    const rows = await parseSpreadsheet(file);
     if (rows.length === 0) { setImportMsg('No valid rows found'); return; }
-    const toInsert = rows.map((r) => ({
-      title: r.title || r.name || 'Untitled',
-      property_type: r.type || r['property type'] || 'Apartment',
-      status: r.status || 'For Sale',
-      price: r.price || null,
-      location: r.location || null,
-      bedrooms: parseInt(r.bedrooms) || 0,
-      bathrooms: parseInt(r.bathrooms) || 0,
-      area: r.area || null,
-      approved: false,
-      created_by: user!.id,
-    }));
+    const get = (r: Record<string, string>, aliases: string[]) => findCSVValue(r, aliases);
+    const staffResult = await supabase.from('profiles').select('id, full_name').neq('role', 'owner');
+    const staffByName = new Map(
+      (staffResult.data || []).map((member: { id: string; full_name: string | null }) =>
+        [String(member.full_name || '').trim().toLowerCase(), member.id]
+      )
+    );
+    const toInsert = rows.map((r) => {
+      const bedrooms = get(r, ['Bedrooms', 'Beds', 'Bed Rooms', 'Bedrooms Count', 'Bed Count']);
+      const bathrooms = get(r, ['Bathrooms', 'Baths', 'Bath Rooms', 'Bathrooms Count', 'Bath Count']);
+      const area = get(r, ['Area', 'Size', 'Property Area', 'Covered Area', 'Area Size']);
+      const areaValue = get(r, ['Area Value', 'Size Value']);
+      const areaUnit = get(r, ['Area Unit', 'Size Unit']);
+      const bankLoan = get(r, ['Bank Loan', 'Bank Loan Available', 'Loan']);
+      const assignedStaffName = get(r, ['Assigned Staff', 'Assigned Staff Member', 'Agent']);
+      const loanEnabled = ['yes', 'y', 'true', '1', 'available'].includes(bankLoan.toLowerCase());
+
+      return {
+        title: get(r, ['Title', 'Name', 'Property Title', 'Property Details']) || 'Untitled',
+        property_type: get(r, ['Property Type', 'Type']) || 'Apartment',
+        status: get(r, ['Status', 'Purpose']) || 'For Sale',
+        price: get(r, ['Price', 'Demand', 'Demand PKR']) || null,
+        location: get(r, ['Location', 'Area Society', 'Area / Society']) || null,
+        city: get(r, ['City']) || null,
+        address: get(r, ['Address', 'Address Landmark', 'Full Address']) || null,
+        bedrooms: bedrooms ? parseInt(bedrooms) || 0 : 0,
+        bathrooms: bathrooms ? parseInt(bathrooms) || 0 : 0,
+        area: areaValue || area || null,
+        area_unit: areaUnit || null,
+        owner_name: get(r, ['Owner Name']) || null,
+        owner_phone: get(r, ['Owner Phone', 'Owner Contact', 'Owner / Contact Phone', 'Contact Phone']) || null,
+        assigned_staff_id: staffByName.get(assignedStaffName.toLowerCase()) || null,
+        bank_loan: loanEnabled,
+        approved: false,
+        created_by: user!.id,
+      };
+    });
     const { error } = await supabase.from('properties').insert(toInsert);
     if (error) setImportMsg('Import failed. Check CSV format.');
     else { setImportMsg(`Imported ${toInsert.length} properties (pending CEO approval)`); reload(); }
@@ -1863,9 +1893,11 @@ export function PropertiesWorkspacePage() {
 
   return <div>
     <PageHeader title="Properties" description="Manage the inventory your team is selling and showing." actions={<>
-      <input ref={fileRef} type="file" className="hidden" onChange={handleImport} />
-      <ActionButton onClick={() => downloadTemplate('properties-template.csv', ['Title', 'Type', 'Status', 'Price', 'Location', 'Bedrooms', 'Bathrooms', 'Area'], ['Sunset Apartments 3BHK', 'Apartment', 'For Sale', '12 million', 'Gulshan, Karachi', '3', '2', '1200 sqft'])}><FileSpreadsheet className="w-3.5 h-3.5" />Template</ActionButton>
-      <ActionButton onClick={() => fileRef.current?.click()}><ArrowUpToLine className="w-3.5 h-3.5" />Bulk Upload</ActionButton>
+      <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls" className="hidden" onChange={handleImport} />
+      <ActionButton onClick={() => downloadTemplate('properties-template.csv',
+        ['Title', 'Type', 'Status', 'Price', 'Location', 'City', 'Address', 'Bedrooms', 'Bathrooms', 'Area', 'Area Unit', 'Owner Name', 'Owner Phone', 'Assigned Staff', 'Bank Loan'],
+        ['Sunset Apartments 3BHK', 'Apartment', 'For Sale', '12 million', 'Gulshan', 'Karachi', 'Block 5, Gulshan', '3', '2', '1200', 'sq ft', 'Ahmad Khan', '03001234567', '', 'No'])}><FileSpreadsheet className="w-3.5 h-3.5" />Template</ActionButton>
+      <ActionButton onClick={() => fileRef.current?.click()}><ArrowUpToLine className="w-3.5 h-3.5" />Bulk Upload Excel / CSV</ActionButton>
       <ActionButton onClick={handleExport}><ArrowDownToLine className="w-3.5 h-3.5" />Export</ActionButton>
       <ActionButton onClick={printPage}><Printer className="w-3.5 h-3.5" />Print</ActionButton>
       <ActionButton primary onClick={() => setShowAdd(true)}><Plus className="w-3.5 h-3.5" />Add Property</ActionButton>
