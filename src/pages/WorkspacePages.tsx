@@ -1831,7 +1831,7 @@ export function PropertiesWorkspacePage() {
       video_url: data.video_url || null,
       assigned_staff_id: data.assigned_staff_id || null,
       owner_phone: data.owner_phone || null,
-      approved: user?.isOwner || false,
+      approved: false,
       created_by: user!.id,
     });
     if (error) throw new Error(error.message);
