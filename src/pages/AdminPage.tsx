@@ -472,7 +472,11 @@ export default function AdminPage() {
                   })}
                   className="h-4 w-4 shrink-0 accent-slate-700"
                 />
-                {prop.image_url ? <img src={prop.image_url} alt={prop.title} className="w-16 h-16 rounded-xl object-cover shrink-0" /> : <div className="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0"><Building2 className="w-6 h-6 text-slate-400" /></div>}
+                {prop.image_url
+                  ? <img src={prop.image_url} alt={prop.title} className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                  : prop.video_url
+                    ? <video src={prop.video_url} muted autoPlay loop playsInline preload="metadata" aria-label={`${prop.title} video`} className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                    : <div className="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0"><Building2 className="w-6 h-6 text-slate-400" /></div>}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1"><p className="text-sm font-medium text-gray-800 truncate">{prop.title}</p>{prop.approved ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Approved</span> : <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600">Pending</span>}</div>
                   <div className="flex items-center gap-3 text-xs text-gray-400"><span>{prop.price || '—'}</span><span>·</span><span>{prop.location || '—'}</span></div>

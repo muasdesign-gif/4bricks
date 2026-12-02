@@ -1985,7 +1985,11 @@ export function PropertiesWorkspacePage() {
     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
       {filteredProperties.map((property) => (
         <div key={property.id} className="bg-white border border-slate-100 rounded-2xl overflow-hidden group relative">
-          {property.image_url ? <img src={property.image_url} alt={property.title} className="w-full h-36 object-cover" /> : <div className="w-full h-36 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No image</div>}
+          {property.image_url
+            ? <img src={property.image_url} alt={property.title} className="w-full h-36 object-cover" />
+            : property.video_url
+              ? <video src={property.video_url} muted autoPlay loop playsInline preload="metadata" aria-label={`${property.title} video`} className="w-full h-36 object-cover" />
+              : <div className="w-full h-36 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No image</div>}
           {property.video_url && <div className="absolute top-2 right-2 bg-black/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><FileVideo className="w-3 h-3 text-white" /><span className="text-[9px] text-white font-semibold">Video</span></div>}
           <div className="p-4">
             <div className="flex justify-between gap-2"><h3 className="text-sm font-semibold text-slate-900 line-clamp-1">{property.title}</h3>{user?.isOwner && !property.approved && <Badge tone="orange">Pending</Badge>}</div>
