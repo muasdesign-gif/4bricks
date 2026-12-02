@@ -104,6 +104,7 @@ export interface Property {
   bathrooms: number;
   area: string | null;
   image_url: string | null;
+  image_urls?: string[] | null;
   video_url: string | null;
   approved: boolean;
   created_by: string;

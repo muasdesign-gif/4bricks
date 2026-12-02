@@ -12,6 +12,7 @@ import { useLeads, useProperties, useMessages, useAttendance, useProfiles, useSh
 import { useAuth } from '@/lib/auth';
 import { parseCSV, parseSpreadsheet, findCSVValue, exportToCSV, downloadTemplate } from '@/lib/csv';
 import { uploadPropertyMedia, uploadAvatar } from '@/lib/upload';
+import { resizeImage } from '@/lib/image';
 import { parseContactsPDF } from '@/lib/pdf';
 import { matchesSearchFieldsInSameField } from '@/lib/search';
 import { formatTime12Hour, localDayKey, localDayRange, localMonthRange } from '@/lib/time';
@@ -19,6 +20,7 @@ import type { Page, Lead, Property, Profile, Attendance } from '@/types';
 
 interface WorkspacePageProps { onNavigate: (page: Page) => void }
 interface PropertyStaffOption { id: string; full_name: string | null; phone: string | null; role?: string }
+interface PropertyPhotoPreview { file: File; preview: string }
 interface PropertyFormData {
   title: string;
   type: string;
@@ -28,12 +30,39 @@ interface PropertyFormData {
   bedrooms: string;
   bathrooms: string;
   area: string;
-  image_url: string;
+  images: File[];
   video_url: string;
   assigned_staff_id: string;
   owner_name: string;
   owner_phone: string;
   bank_loan: boolean;
+}
+
+async function removePropertyPhotoUploads(urls: string[]) {
+  const paths = urls.map((url) => url.split('/property-images/')[1]).filter(Boolean);
+  if (paths.length === 0) return;
+  const { error } = await supabase.storage.from('property-images').remove(paths);
+  if (error) throw new Error(`Could not clean up uploaded property photos: ${error.message}`);
+}
+
+async function uploadPropertyPhotos(files: File[]): Promise<string[]> {
+  const urls: string[] = [];
+  try {
+    for (const file of files) {
+      const optimized = await resizeImage(file);
+      const url = await uploadPropertyMedia(optimized, 'image');
+      if (!url) throw new Error(`Could not upload "${file.name}". Please try again.`);
+      urls.push(url);
+    }
+    return urls;
+  } catch (error) {
+    try {
+      await removePropertyPhotoUploads(urls);
+    } catch (cleanupError) {
+      console.error('Failed to clean up property photo uploads', cleanupError);
+    }
+    throw error;
+  }
 }
 
 function initialsOf(name: string) {
@@ -1922,6 +1951,8 @@ export function PropertiesWorkspacePage() {
   };
 
   const handleAdd = async (data: PropertyFormData) => {
+    const imageUrls = await uploadPropertyPhotos(data.images);
+
     const { error } = await supabase.from('properties').insert({
       title: data.title,
       property_type: data.type,
@@ -1932,7 +1963,8 @@ export function PropertiesWorkspacePage() {
       bedrooms: parseInt(data.bedrooms) || 0,
       bathrooms: parseInt(data.bathrooms) || 0,
       area: data.area || null,
-      image_url: data.image_url || null,
+      image_url: imageUrls[0] || null,
+      ...(imageUrls.length > 0 ? { image_urls: imageUrls } : {}),
       video_url: data.video_url || null,
       assigned_staff_id: data.assigned_staff_id || null,
       owner_name: data.owner_name.trim() || null,
@@ -1940,14 +1972,22 @@ export function PropertiesWorkspacePage() {
       approved: false,
       created_by: user!.id,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      try {
+        await removePropertyPhotoUploads(imageUrls);
+      } catch (cleanupError) {
+        console.error('Failed to clean up property photo uploads', cleanupError);
+      }
+      throw new Error(error.message);
+    }
     await reload();
     setShowAdd(false);
   };
 
   const savePropertyEdit = async (id: string, data: Partial<Property>) => {
-    await supabase.from('properties').update(data).eq('id', id);
-    reload();
+    const { error } = await supabase.from('properties').update(data).eq('id', id);
+    if (error) throw new Error(error.message);
+    await reload();
     setSelectedProperty(null);
   };
 
@@ -1985,8 +2025,8 @@ export function PropertiesWorkspacePage() {
     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
       {filteredProperties.map((property) => (
         <div key={property.id} className="bg-white border border-slate-100 rounded-2xl overflow-hidden group relative">
-          {property.image_url
-            ? <img src={property.image_url} alt={property.title} className="w-full h-36 object-cover" />
+          {(property.image_urls?.[0] || property.image_url)
+            ? <img src={property.image_urls?.[0] || property.image_url || ''} alt={property.title} className="w-full h-36 object-cover" />
             : property.video_url
               ? <video src={property.video_url} muted autoPlay loop playsInline preload="metadata" aria-label={`${property.title} video`} className="w-full h-36 object-cover" />
               : <div className="w-full h-36 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No image</div>}
@@ -2030,12 +2070,18 @@ export function PropertiesWorkspacePage() {
 }
 
 function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (data: PropertyFormData) => Promise<void> }) {
-  const [form, setForm] = useState<PropertyFormData>({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', image_url: '', video_url: '', assigned_staff_id: '', owner_name: '', owner_phone: '', bank_loan: false });
+  const [form, setForm] = useState<Omit<PropertyFormData, 'images'>>({ title: '', type: 'Apartment', status: 'For Sale', price: '', location: '', bedrooms: '0', bathrooms: '0', area: '', video_url: '', assigned_staff_id: '', owner_name: '', owner_phone: '', bank_loan: false });
+  const [images, setImages] = useState<{ file: File; preview: string }[]>([]);
+  const imagePreviewUrls = useRef<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [staff, setStaff] = useState<PropertyStaffOption[]>([]);
   const [staffError, setStaffError] = useState('');
+
+  useEffect(() => () => {
+    imagePreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
   useEffect(() => {
     supabase.from('profiles').select('id, full_name, phone, role')
@@ -2051,7 +2097,7 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
     setSaving(true);
     setSaveError('');
     try {
-      await onSave(form);
+      await onSave({ ...form, images: images.map(({ file }) => file) });
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save property. Please try again.');
       setSaving(false);
@@ -2059,13 +2105,19 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    const url = await uploadPropertyMedia(file, 'image');
-    if (url) setForm({ ...form, image_url: url });
-    setUploading(false);
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const nextImages = files.map((file) => ({ file, preview: URL.createObjectURL(file) }));
+    imagePreviewUrls.current.push(...nextImages.map(({ preview }) => preview));
+    setImages((current) => [...current, ...nextImages]);
     if (e.target) e.target.value = '';
+  };
+  const removeImage = (index: number) => {
+    const image = images[index];
+    if (!image) return;
+    URL.revokeObjectURL(image.preview);
+    imagePreviewUrls.current = imagePreviewUrls.current.filter((url) => url !== image.preview);
+    setImages((current) => current.filter((_, currentIndex) => currentIndex !== index));
   };
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2112,8 +2164,22 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
           <input placeholder="Area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
         </div>
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-600">Property Photo</label>
-          {form.image_url ? <div className="relative"><img src={form.image_url} alt="Preview" className="w-full h-32 rounded-xl object-cover" /><button type="button" onClick={() => setForm({ ...form, image_url: '' })} className="absolute top-1 right-1 bg-black/60 rounded-lg p-1"><X className="w-3 h-3 text-white" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><Upload className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload photo'}</span><input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={handleImageUpload} /></label>}
+          <label className="text-xs font-semibold text-slate-600">Property Photos</label>
+          <div className="grid grid-cols-3 gap-2">
+            {images.map((image, index) => (
+              <div key={image.preview} className="relative">
+                <img src={image.preview} alt={`Property photo ${index + 1}`} className="h-24 w-full rounded-lg object-cover" />
+                {index === 0 && <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">Cover</span>}
+                <button type="button" onClick={() => removeImage(index)} aria-label={`Remove photo ${index + 1}`} className="absolute right-1 top-1 rounded bg-black/60 p-1 text-white"><X className="h-3 w-3" /></button>
+              </div>
+            ))}
+            <label className="flex h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 text-slate-400 hover:bg-slate-50">
+              <Upload className="h-5 w-5" />
+              <span className="mt-1 text-[10px]">{images.length ? 'Add photos' : 'Upload photos'}</span>
+              <input type="file" accept="image/*" multiple className="hidden" disabled={uploading || saving} onChange={handleImageUpload} />
+            </label>
+          </div>
+          <p className="text-[10px] text-slate-400">You can select multiple photos. The first photo is used as the cover.</p>
         </div>
         <div className="space-y-2">
           <label className="text-xs font-semibold text-slate-600">Property Video (optional)</label>
@@ -2128,7 +2194,7 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
 function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDelete, onConfirmDelete }: {
   property: Property;
   onClose: () => void;
-  onSave: (id: string, data: Partial<Property>) => void;
+  onSave: (id: string, data: Partial<Property>) => Promise<void>;
   onDelete: (id: string) => void;
   confirmDelete: boolean;
   onConfirmDelete: () => void;
@@ -2149,10 +2215,19 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     bedrooms: String(property.bedrooms),
     bathrooms: String(property.bathrooms),
     area: property.area || '',
-    image_url: property.image_url || '',
     video_url: property.video_url || '',
   });
   const [uploading, setUploading] = useState(false);
+  const [newImages, setNewImages] = useState<PropertyPhotoPreview[]>([]);
+  const [photoError, setPhotoError] = useState('');
+  const photoPreviewUrls = useRef<string[]>([]);
+  const existingImageUrls = property.image_urls?.length
+    ? property.image_urls
+    : property.image_url ? [property.image_url] : [];
+
+  useEffect(() => () => {
+    photoPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
   useEffect(() => {
     supabase.from('profiles').select('id, full_name, phone, role')
@@ -2163,14 +2238,66 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
       });
   }, []);
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    const url = await uploadPropertyMedia(file, 'image');
-    if (url) setForm({ ...form, image_url: url });
-    setUploading(false);
+  const handleImageSelection = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const addedImages = files.map((file) => ({ file, preview: URL.createObjectURL(file) }));
+    photoPreviewUrls.current.push(...addedImages.map(({ preview }) => preview));
+    setNewImages((current) => [...current, ...addedImages]);
     if (e.target) e.target.value = '';
+  };
+  const removeNewImage = (index: number) => {
+    const image = newImages[index];
+    if (!image) return;
+    URL.revokeObjectURL(image.preview);
+    photoPreviewUrls.current = photoPreviewUrls.current.filter((url) => url !== image.preview);
+    setNewImages((current) => current.filter((_, currentIndex) => currentIndex !== index));
+  };
+  const cancelEditing = () => {
+    newImages.forEach(({ preview }) => URL.revokeObjectURL(preview));
+    photoPreviewUrls.current = [];
+    setNewImages([]);
+    setPhotoError('');
+    setEditing(false);
+  };
+  const handleEditSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setUploading(true);
+    setPhotoError('');
+    let uploadedUrls: string[] = [];
+    try {
+      uploadedUrls = await uploadPropertyPhotos(newImages.map(({ file }) => file));
+      const imageUrls = [...existingImageUrls, ...uploadedUrls];
+      const updateData: Partial<Property> = {
+        title: form.title,
+        property_type: form.property_type,
+        status: form.status,
+        price: form.price || null,
+        location: form.location || null,
+        bedrooms: parseInt(form.bedrooms) || 0,
+        bathrooms: parseInt(form.bathrooms) || 0,
+        area: form.area || null,
+        image_url: imageUrls[0] || null,
+        video_url: form.video_url || null,
+        assigned_staff_id: form.assigned_staff_id || null,
+        owner_name: form.owner_name.trim() || null,
+        owner_phone: form.owner_phone.trim() || null,
+      };
+      if (property.image_urls !== undefined || uploadedUrls.length > 0) {
+        updateData.image_urls = imageUrls;
+      }
+      await onSave(property.id, updateData);
+    } catch (error) {
+      if (uploadedUrls.length > 0) {
+        try {
+          await removePropertyPhotoUploads(uploadedUrls);
+        } catch (cleanupError) {
+          console.error('Failed to clean up property photo uploads', cleanupError);
+        }
+      }
+      setPhotoError(error instanceof Error ? error.message : 'Could not save property. Please try again.');
+      setUploading(false);
+    }
   };
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2191,7 +2318,13 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
       <div className="p-6 space-y-5">
         {!editing ? (
           <>
-            {property.image_url ? <img src={property.image_url} alt={property.title} className="w-full h-48 rounded-xl object-cover" /> : <div className="w-full h-48 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 text-sm">No image</div>}
+            {(property.image_urls?.length ? property.image_urls : property.image_url ? [property.image_url] : []).length > 0
+              ? <div className="grid grid-cols-2 gap-2">
+                {(property.image_urls?.length ? property.image_urls : [property.image_url!]).map((url, index) => (
+                  <img key={url} src={url} alt={`${property.title} photo ${index + 1}`} className="h-36 w-full rounded-xl object-cover" />
+                ))}
+              </div>
+              : <div className="w-full h-48 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 text-sm">No image</div>}
             {property.video_url && <video src={property.video_url} controls className="w-full mt-2 rounded-xl" />}
             <h3 className="text-base font-semibold text-slate-900">{property.title}</h3>
             <div className="grid grid-cols-2 gap-3 text-xs">
@@ -2212,14 +2345,9 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
             </div>
           </>
         ) : (
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSave(property.id, {
-            title: form.title, property_type: form.property_type, status: form.status,
-            price: form.price || null, location: form.location || null,
-            bedrooms: parseInt(form.bedrooms) || 0, bathrooms: parseInt(form.bathrooms) || 0,
-            area: form.area || null, image_url: form.image_url || null, video_url: form.video_url || null,
-            assigned_staff_id: form.assigned_staff_id || null, owner_name: form.owner_name.trim() || null, owner_phone: form.owner_phone.trim() || null,
-          }); }}>
+          <form className="space-y-4" onSubmit={handleEditSubmit}>
             {staffError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{staffError}</p>}
+            {photoError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{photoError}</p>}
             <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
             <div className="grid grid-cols-2 gap-3">
               <select value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['Apartment', 'Villa', 'Office', 'Land', 'Shop'].map((t) => <option key={t}>{t}</option>)}</select>
@@ -2241,16 +2369,35 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
               <input placeholder="Area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-600">Property Photo</label>
-              {form.image_url ? <div className="relative"><img src={form.image_url} alt="Preview" className="w-full h-32 rounded-xl object-cover" /><button type="button" onClick={() => setForm({ ...form, image_url: '' })} className="absolute top-1 right-1 bg-black/60 rounded-lg p-1"><X className="w-3 h-3 text-white" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><Upload className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload photo'}</span><input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={handleImageUpload} /></label>}
+              <label className="text-xs font-semibold text-slate-600">Property Photos</label>
+              <div className="grid grid-cols-3 gap-2">
+                {existingImageUrls.map((url, index) => (
+                  <div key={`${index}-${url}`} className="relative">
+                    <img src={url} alt={`${property.title} photo ${index + 1}`} className="h-24 w-full rounded-lg object-cover" />
+                    {index === 0 && <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">Cover</span>}
+                  </div>
+                ))}
+                {newImages.map((image, index) => (
+                  <div key={image.preview} className="relative">
+                    <img src={image.preview} alt={`New property photo ${index + 1}`} className="h-24 w-full rounded-lg object-cover" />
+                    <button type="button" onClick={() => removeNewImage(index)} aria-label={`Remove new photo ${index + 1}`} className="absolute right-1 top-1 rounded bg-black/60 p-1 text-white"><X className="h-3 w-3" /></button>
+                  </div>
+                ))}
+                <label className="flex h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 text-slate-400 hover:bg-slate-50">
+                  <Upload className="h-5 w-5" />
+                  <span className="mt-1 text-[10px]">Add photos</span>
+                  <input type="file" accept="image/*" multiple className="hidden" disabled={uploading} onChange={handleImageSelection} />
+                </label>
+              </div>
+              <p className="text-[10px] text-slate-400">Existing photos stay in place; new photos are added after them.</p>
             </div>
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-600">Property Video (optional)</label>
               {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload video'}</span><input type="file" accept="video/*" className="hidden" disabled={uploading} onChange={handleVideoUpload} /></label>}
             </div>
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm">Save</button>
-              <button type="button" onClick={() => setEditing(false)} className="border border-slate-200 text-slate-600 font-semibold py-2.5 px-4 rounded-xl text-sm">Cancel</button>
+              <button type="submit" disabled={uploading} className="flex-1 bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm disabled:opacity-50">{uploading ? 'Saving...' : 'Save'}</button>
+              <button type="button" disabled={uploading} onClick={cancelEditing} className="border border-slate-200 text-slate-600 font-semibold py-2.5 px-4 rounded-xl text-sm disabled:opacity-50">Cancel</button>
             </div>
           </form>
         )}
