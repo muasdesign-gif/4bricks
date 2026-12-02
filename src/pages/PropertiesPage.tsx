@@ -5,6 +5,7 @@ import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '@/components/ui';
 import { Modal, ConfirmDialog } from '@/components/Modal';
 import { formatPKR, formatDate, getStatusBadgeClass } from '@/lib/format';
+import { matchesSearchFieldsInSameField } from '@/lib/search';
 import { Building2, Plus, Search, Edit, CheckSquare, XCircle, AlertCircle, Trash2, Upload, Printer } from 'lucide-react';
 import type { Property, MediaFile } from '@/types';
 
@@ -50,10 +51,27 @@ export function PropertiesPage() {
 
   const filtered = useMemo(() => {
     return properties.filter((p) => {
-      const matchSearch = !search ||
-        p.title.toLowerCase().includes(search.toLowerCase()) ||
-        p.reference.toLowerCase().includes(search.toLowerCase()) ||
-        (p.area || '').toLowerCase().includes(search.toLowerCase());
+      const matchSearch = matchesSearchFieldsInSameField(
+        [
+          p.id,
+          p.reference,
+          p.title,
+          p.area,
+          p.city,
+          p.location,
+          p.address,
+          p.property_type,
+          p.purpose,
+          p.status,
+          p.approval_status,
+          p.owner_name,
+          p.owner_phone,
+          p.demand,
+          p.beds,
+          p.baths,
+        ],
+        search,
+      );
       const matchPurpose = !purposeFilter || p.purpose === purposeFilter;
       const matchType = !typeFilter || p.property_type === typeFilter;
       const matchApproval = !approvalFilter || p.approval_status === approvalFilter;

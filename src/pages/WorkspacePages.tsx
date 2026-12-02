@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/auth';
 import { parseCSV, parseSpreadsheet, findCSVValue, exportToCSV, downloadTemplate } from '@/lib/csv';
 import { uploadPropertyMedia, uploadAvatar } from '@/lib/upload';
 import { parseContactsPDF } from '@/lib/pdf';
+import { matchesSearchFieldsInSameField } from '@/lib/search';
 import { formatTime12Hour, localDayKey, localDayRange, localMonthRange } from '@/lib/time';
 import type { Page, Lead, Property, Profile, Attendance } from '@/types';
 
@@ -70,19 +71,7 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-function normalizeSearch(value: string): string {
-  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-}
-
-function searchableMatch(values: string[], query: string): boolean {
-  const haystack = values.map(normalizeSearch);
-  return query.trim().split(/\s+/).filter(Boolean).every((part) => {
-    const needle = normalizeSearch(part);
-    return !needle || haystack.some((value) => value.includes(needle));
-  });
-}
-
-const SEARCH_RESULT_LIMIT = 200;
+const CONTACTS_PAGE_SIZE = 100;
 
 const STATUS_TABS = ['All', 'New', 'Contacted', 'Visit Scheduled', 'Negotiating', 'Closed', 'Lost'] as const;
 const STATUSES = ['New', 'Contacted', 'Visit Scheduled', 'Negotiating', 'Closed', 'Lost'];
@@ -1632,15 +1621,27 @@ export function ContactsPage() {
   const { user } = useAuth();
   const { contacts, loading, reload } = useSharedContacts();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const filteredContacts = useMemo(() => contacts.filter((contact) => searchableMatch([
-    contact.name, contact.phone, contact.area || '', contact.block || '', contact.company || '', contact.notes || '',
-  ], search)), [contacts, search]);
-  const visibleContacts = filteredContacts.slice(0, SEARCH_RESULT_LIMIT);
+  const filteredContacts = useMemo(() => contacts
+    .filter((contact) => matchesSearchFieldsInSameField([
+      contact.name,
+      contact.phone,
+      `${contact.area || ''} ${contact.block || ''}`,
+      contact.company,
+      contact.notes,
+    ], search))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || a.id.localeCompare(b.id)),
+  [contacts, search]);
+  const totalPages = Math.ceil(filteredContacts.length / CONTACTS_PAGE_SIZE);
+  useEffect(() => {
+    setPage((current) => Math.min(current, Math.max(totalPages - 1, 0)));
+  }, [totalPages]);
+  const visibleContacts = filteredContacts.slice(page * CONTACTS_PAGE_SIZE, (page + 1) * CONTACTS_PAGE_SIZE);
 
   const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -1726,7 +1727,7 @@ export function ContactsPage() {
     </>} />
     {importMessage && <div className={`mt-4 rounded-xl border px-4 py-3 text-xs ${importMessage.includes('successfully') || importMessage.includes('added') || importMessage.includes('delete ho gaye') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{importMessage}</div>}
     <div className="mt-5 bg-white rounded-2xl border border-slate-100 p-4">
-      <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full border border-slate-200 rounded-xl py-3 pl-10 pr-3 text-sm outline-none focus:border-slate-400" placeholder="Search name, phone, area, block, company..." /></div>
+      <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} className="w-full border border-slate-200 rounded-xl py-3 pl-10 pr-3 text-sm outline-none focus:border-slate-400" placeholder="Search name, phone, area, block, company..." /></div>
       <p className="text-[10px] text-slate-400 mt-2">Try searches like DHA Phase 6, CliftonBlock5, Gulshan, or a phone number. Spaces and capitalization do not matter.</p>
     </div>
     {loading ? <div className="p-8 text-center text-sm text-slate-400">Loading contacts...</div> : <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-100 bg-white">
@@ -1734,7 +1735,14 @@ export function ContactsPage() {
         <tbody className="divide-y divide-slate-100">{visibleContacts.map((contact) => <tr key={contact.id} className="hover:bg-slate-50"><td className="px-4 py-3 text-xs font-semibold text-slate-800">{contact.name}</td><td className="px-4 py-3"><a href={`tel:${contact.phone}`} className="text-xs font-semibold text-[#10213f] hover:underline">{contact.phone}</a></td><td className="px-4 py-3 text-xs text-slate-600">{contact.area || '—'}</td><td className="px-4 py-3 text-xs text-slate-600">{contact.block || '—'}</td><td className="px-4 py-3 text-xs text-slate-600">{contact.company || '—'}</td><td className="px-4 py-3"><a href={`tel:${contact.phone}`} className="inline-flex rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"><Phone className="w-3 h-3 mr-1" />Call</a></td></tr>)}</tbody>
       </table>
       {filteredContacts.length === 0 && <div className="p-8 text-center text-sm text-slate-400">{contacts.length === 0 ? 'No contacts have been uploaded yet.' : 'No contacts match your search.'}</div>}
-      {filteredContacts.length > SEARCH_RESULT_LIMIT && <p className="p-4 text-center text-xs text-slate-400">Showing the first {SEARCH_RESULT_LIMIT} of {filteredContacts.length} matches. Type more to narrow the results.</p>}
+      {filteredContacts.length > 0 && <div className="flex flex-col gap-3 border-t border-slate-100 p-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+        <p>Showing {page * CONTACTS_PAGE_SIZE + 1}–{Math.min((page + 1) * CONTACTS_PAGE_SIZE, filteredContacts.length)} of {filteredContacts.length} agents · A–Z</p>
+        <div className="flex items-center justify-between gap-3 sm:justify-end">
+          <button onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="h-3.5 w-3.5" />Previous</button>
+          <span>Page {page + 1} of {totalPages}</span>
+          <button onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))} disabled={page >= totalPages - 1} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Next<ChevronRight className="h-3.5 w-3.5" /></button>
+        </div>
+      </div>}
     </div>}
   </div>;
 }
@@ -1950,7 +1958,7 @@ export function PropertiesWorkspacePage() {
     setSelectedProperty(null);
   };
 
-  const filteredProperties = useMemo(() => properties.filter((property) => searchableMatch([
+  const filteredProperties = useMemo(() => properties.filter((property) => matchesSearchFieldsInSameField([
     property.title, property.property_type, property.status, property.price || '', property.location || '', property.area || '', String(property.bedrooms), String(property.bathrooms),
     property.owner_name || '', property.owner_phone || '', property.assigned_staff?.phone || '', property.bank_loan ? 'Bank Loan Available' : '',
   ], search)), [properties, search]);

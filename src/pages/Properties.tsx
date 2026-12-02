@@ -36,8 +36,12 @@ export default function Properties({ defaultPriceType, defaultPropType }: Props)
     setLoading(true)
     let q = supabase.from('properties').select('*', { count: 'exact' }).eq('status', 'available')
     const parsed = parseSearchQuery(f.query)
-    for (const w of parsed.words) {
-      q = q.or(`title.ilike.%${w}%,location.ilike.%${w}%,city.ilike.%${w}%,address.ilike.%${w}%,description.ilike.%${w}%,property_type.ilike.%${w}%`)
+    if (parsed.words.length > 0) {
+      const fields = ['title', 'location', 'city', 'address', 'description', 'property_type']
+      const fieldMatches = fields.map((field) =>
+        `and(${parsed.words.map((word) => `${field}.ilike.%${word}%`).join(',')})`
+      )
+      q = q.or(fieldMatches.join(','))
     }
     if (f.city)          q = q.eq('city', f.city)
     if (f.price_type)    q = q.eq('price_type', f.price_type)

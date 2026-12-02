@@ -5,6 +5,7 @@ import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '@/components/ui';
 import { Modal, ConfirmDialog } from '@/components/Modal';
 import { normalizePhone } from '@/lib/format';
+import { matchesSearchFields } from '@/lib/search';
 import { UserCircle, Plus, Search, Edit, Trash2, Archive } from 'lucide-react';
 import type { Agent } from '@/types';
 
@@ -40,10 +41,10 @@ export function AgentsPage() {
   const areas = useMemo(() => [...new Set(agents.map((a) => a.area).filter(Boolean))] as string[], [agents]);
   const filtered = useMemo(() => {
     return agents.filter((a) => {
-      const matchSearch = !search ||
-        a.name.toLowerCase().includes(search.toLowerCase()) ||
-        a.phone.includes(search) ||
-        a.agent_code.toLowerCase().includes(search.toLowerCase());
+      const matchSearch = matchesSearchFields(
+        [a.id, a.agent_code, a.name, a.agency, a.area, a.phone, a.alt_phone, a.source, a.notes],
+        search,
+      );
       const matchArea = !areaFilter || a.area === areaFilter;
       return matchSearch && matchArea;
     });
@@ -101,9 +102,9 @@ export function AgentsPage() {
       <div className="card p-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-400" size={18} />
-          <input className="input pl-10" placeholder="Search by name, phone, ID..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="input pl-10" placeholder="Search name, agency, area, phone, or ID..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
         </div>
-        <select className="input sm:w-44" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
+        <select className="input sm:w-44" value={areaFilter} onChange={(e) => { setAreaFilter(e.target.value); setPage(0); }}>
           <option value="">All areas</option>
           {areas.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
