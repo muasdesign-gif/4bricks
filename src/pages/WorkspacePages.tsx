@@ -2183,7 +2183,7 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
         </div>
         <div className="space-y-2">
           <label className="text-xs font-semibold text-slate-600">Property Video (optional)</label>
-          {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload video'}</span><input type="file" accept="video/*" className="hidden" disabled={uploading} onChange={handleVideoUpload} /></label>}
+          {form.video_url ? <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2"><video src={form.video_url} controls className="max-h-40 w-full rounded-lg" /><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"><X className="h-3.5 w-3.5" />Remove video</button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload video'}</span><input type="file" accept="video/*" className="hidden" disabled={uploading} onChange={handleVideoUpload} /></label>}
         </div>
         <button type="submit" disabled={uploading || saving} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 rounded-xl disabled:opacity-50">{saving ? 'Saving...' : uploading ? 'Uploading...' : 'Add Property'}</button>
       </form>
@@ -2219,11 +2219,13 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
   });
   const [uploading, setUploading] = useState(false);
   const [newImages, setNewImages] = useState<PropertyPhotoPreview[]>([]);
+  const [removedImageUrls, setRemovedImageUrls] = useState<string[]>([]);
   const [photoError, setPhotoError] = useState('');
   const photoPreviewUrls = useRef<string[]>([]);
   const existingImageUrls = property.image_urls?.length
     ? property.image_urls
     : property.image_url ? [property.image_url] : [];
+  const visibleExistingImageUrls = existingImageUrls.filter((url) => !removedImageUrls.includes(url));
 
   useEffect(() => () => {
     photoPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -2253,10 +2255,16 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     photoPreviewUrls.current = photoPreviewUrls.current.filter((url) => url !== image.preview);
     setNewImages((current) => current.filter((_, currentIndex) => currentIndex !== index));
   };
+  const toggleExistingImageRemoval = (url: string) => {
+    setRemovedImageUrls((current) => current.includes(url)
+      ? current.filter((removedUrl) => removedUrl !== url)
+      : [...current, url]);
+  };
   const cancelEditing = () => {
     newImages.forEach(({ preview }) => URL.revokeObjectURL(preview));
     photoPreviewUrls.current = [];
     setNewImages([]);
+    setRemovedImageUrls([]);
     setPhotoError('');
     setEditing(false);
   };
@@ -2267,7 +2275,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     let uploadedUrls: string[] = [];
     try {
       uploadedUrls = await uploadPropertyPhotos(newImages.map(({ file }) => file));
-      const imageUrls = [...existingImageUrls, ...uploadedUrls];
+      const imageUrls = [...visibleExistingImageUrls, ...uploadedUrls];
       const updateData: Partial<Property> = {
         title: form.title,
         property_type: form.property_type,
@@ -2283,7 +2291,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
         owner_name: form.owner_name.trim() || null,
         owner_phone: form.owner_phone.trim() || null,
       };
-      if (property.image_urls !== undefined || uploadedUrls.length > 0) {
+      if (property.image_urls !== undefined || uploadedUrls.length > 0 || removedImageUrls.length > 0) {
         updateData.image_urls = imageUrls;
       }
       await onSave(property.id, updateData);
@@ -2372,15 +2380,21 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
               <label className="text-xs font-semibold text-slate-600">Property Photos</label>
               <div className="grid grid-cols-3 gap-2">
                 {existingImageUrls.map((url, index) => (
-                  <div key={`${index}-${url}`} className="relative">
-                    <img src={url} alt={`${property.title} photo ${index + 1}`} className="h-24 w-full rounded-lg object-cover" />
-                    {index === 0 && <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">Cover</span>}
-                  </div>
+                  removedImageUrls.includes(url)
+                    ? <div key={`${index}-${url}`} className="flex h-24 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-[10px] text-slate-500">
+                      <span>Marked for removal</span>
+                      <button type="button" onClick={() => toggleExistingImageRemoval(url)} className="font-semibold text-blue-600 hover:underline">Undo</button>
+                    </div>
+                    : <div key={`${index}-${url}`} className="relative">
+                      <img src={url} alt={`${property.title} photo ${index + 1}`} className="h-24 w-full rounded-lg object-cover" />
+                      {visibleExistingImageUrls[0] === url && <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">Cover</span>}
+                      <button type="button" onClick={() => toggleExistingImageRemoval(url)} aria-label={`Remove existing photo ${index + 1}`} title="Remove photo" className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow hover:bg-red-700"><X className="h-3.5 w-3.5" /></button>
+                    </div>
                 ))}
                 {newImages.map((image, index) => (
                   <div key={image.preview} className="relative">
                     <img src={image.preview} alt={`New property photo ${index + 1}`} className="h-24 w-full rounded-lg object-cover" />
-                    <button type="button" onClick={() => removeNewImage(index)} aria-label={`Remove new photo ${index + 1}`} className="absolute right-1 top-1 rounded bg-black/60 p-1 text-white"><X className="h-3 w-3" /></button>
+                    <button type="button" onClick={() => removeNewImage(index)} aria-label={`Remove new photo ${index + 1}`} title="Remove photo" className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow hover:bg-red-700"><X className="h-3.5 w-3.5" /></button>
                   </div>
                 ))}
                 <label className="flex h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 text-slate-400 hover:bg-slate-50">
@@ -2389,11 +2403,11 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
                   <input type="file" accept="image/*" multiple className="hidden" disabled={uploading} onChange={handleImageSelection} />
                 </label>
               </div>
-              <p className="text-[10px] text-slate-400">Existing photos stay in place; new photos are added after them.</p>
+              <p className="text-[10px] text-slate-400">Use the red cross to remove a photo. Changes apply when you save.</p>
             </div>
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-600">Property Video (optional)</label>
-              {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload video'}</span><input type="file" accept="video/*" className="hidden" disabled={uploading} onChange={handleVideoUpload} /></label>}
+              {form.video_url ? <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2"><video src={form.video_url} controls className="max-h-40 w-full rounded-lg" /><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"><X className="h-3.5 w-3.5" />Remove video</button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload video'}</span><input type="file" accept="video/*" className="hidden" disabled={uploading} onChange={handleVideoUpload} /></label>}
             </div>
             <div className="flex gap-2">
               <button type="submit" disabled={uploading} className="flex-1 bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm disabled:opacity-50">{uploading ? 'Saving...' : 'Save'}</button>
