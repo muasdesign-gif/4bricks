@@ -2,9 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { PageHeader, LoadingState, EmptyState } from '@/components/ui';
-import { formatDate } from '@/lib/format';
 import { BarChart3, Users, Phone, Calendar, CheckSquare, TrendingUp, TrendingDown, Clock } from 'lucide-react';
-import type { Lead, AttendanceSession, DailyWorkLog, StaffProfile } from '@/types';
+import type { Lead, StaffProfile } from '@/types';
 
 export function PerformancePage() {
   const { profile } = useAuth();

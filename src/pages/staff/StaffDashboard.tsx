@@ -2,8 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { PageHeader, KpiCard, LoadingState, ErrorState } from '@/components/ui';
-import { formatPKR, formatDate, todayInKarachi, timeAgo, getGreeting } from '@/lib/format';
-import { Users, CalendarClock, CheckSquare, TrendingUp, CalendarCheck, ClipboardList, Bell } from 'lucide-react';
+import { formatDate, todayInKarachi, timeAgo, getGreeting } from '@/lib/format';
+import { Users, CalendarClock, CheckSquare, TrendingUp, Bell } from 'lucide-react';
 import type { Lead, Notification } from '@/types';
 
 export function StaffDashboard({ onNavigate }: { onNavigate: (v: string) => void }) {

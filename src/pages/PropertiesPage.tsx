@@ -5,14 +5,14 @@ import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '@/components/ui';
 import { Modal, ConfirmDialog } from '@/components/Modal';
 import { formatPKR, formatDate, getStatusBadgeClass } from '@/lib/format';
-import { Building2, Plus, Search, Edit, CheckSquare, XCircle, AlertCircle, Trash2, Upload, Eye, Printer } from 'lucide-react';
-import type { Property, MediaFile, StaffProfile } from '@/types';
+import { Building2, Plus, Search, Edit, CheckSquare, XCircle, AlertCircle, Trash2, Upload, Printer } from 'lucide-react';
+import type { Property, MediaFile } from '@/types';
 
 const PROPERTY_TYPES = ['Flat', 'House', 'Portion', 'Plot', 'Shop', 'Office', 'Other'];
 const PURPOSES = ['Rent', 'Sale'];
 const AVAILABILITY = ['Available', 'On Hold', 'Sold', 'Rented', 'Archived'];
 
-export function PropertiesPage({ onNavigate }: { onNavigate: (v: string) => void }) {
+export function PropertiesPage() {
   const { profile } = useAuth();
   const isCeo = profile?.role === 'ceo';
   const canSubmit = isCeo || profile?.permissions?.can_submit_properties;
@@ -230,7 +230,6 @@ export function PropertiesPage({ onNavigate }: { onNavigate: (v: string) => void
       {showForm && (
         <PropertyFormModal
           property={editing}
-          isCeo={isCeo}
           onClose={() => { setShowForm(false); setEditing(null); }}
           onSave={handleSave}
         />
@@ -272,9 +271,8 @@ export function PropertiesPage({ onNavigate }: { onNavigate: (v: string) => void
   );
 }
 
-function PropertyFormModal({ property, isCeo, onClose, onSave }: {
+function PropertyFormModal({ property, onClose, onSave }: {
   property: Property | null;
-  isCeo: boolean;
   onClose: () => void;
   onSave: (data: Partial<Property>) => void;
 }) {

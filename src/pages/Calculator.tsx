@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSiteSettings } from '../hooks/useSiteSettings'
-import { Calculator as CalcIcon, TrendingUp, DollarSign, Calendar, Percent, Building2, MapPin, Hammer } from 'lucide-react'
+import { Calculator as CalcIcon, TrendingUp, DollarSign, Calendar, Percent, Building2, Hammer } from 'lucide-react'
 import Header from '../components/Header'
 import Footer from '../components/Footer'
 

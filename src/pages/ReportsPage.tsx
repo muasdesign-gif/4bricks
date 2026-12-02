@@ -1,10 +1,10 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState } from '@/components/ui';
-import { formatPKR, formatDate } from '@/lib/format';
-import { FileText, Download, FileSpreadsheet, Printer } from 'lucide-react';
+import { formatDate } from '@/lib/format';
+import { FileText, Download, Printer } from 'lucide-react';
 
 const REPORTS = [
   { id: 'clients', label: 'Clients', table: 'leads', isCeoOnly: false },
@@ -67,7 +67,7 @@ export function ReportsPage() {
           const val = row[h];
           if (val === null || val === undefined) return '';
           const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
-          return `"${str.replace(/"/g, '""').replace(/^[@=+\-]/, ' $&')}"`;
+          return `"${str.replace(/"/g, '""').replace(/^[@=+-]/, ' $&')}"`;
         }).join(',')
       ),
     ];

@@ -5,7 +5,7 @@ import { PageHeader, KpiCard, LoadingState, ErrorState } from '@/components/ui';
 import { formatPKR, formatDate, todayInKarachi, timeAgo } from '@/lib/format';
 import {
   Users, CalendarClock, Building2, CheckSquare, TrendingUp, TrendingDown,
-  Wallet, Banknote, UserCircle, CalendarOff, ClipboardList, Bell, Activity,
+  UserCircle, CalendarOff, ClipboardList, Bell,
 } from 'lucide-react';
 import type { Lead, Notification } from '@/types';
 

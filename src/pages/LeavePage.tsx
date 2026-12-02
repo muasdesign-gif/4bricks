@@ -15,7 +15,6 @@ export function LeavePage() {
   const isCeo = profile?.role === 'ceo';
   const { toast } = useToast();
   const [requests, setRequests] = useState<(LeaveRequest & { staff?: StaffProfile })[]>([]);
-  const [staffList, setStaffList] = useState<StaffProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [reviewItem, setReviewItem] = useState<LeaveRequest | null>(null);
@@ -31,7 +30,6 @@ export function LeavePage() {
       const { data: staff } = await supabase.from('staff_profiles').select('*');
       const staffMap = new Map(((staff || []) as StaffProfile[]).map((s) => [s.id, s]));
       reqs = reqs.map((r) => ({ ...r, staff: staffMap.get(r.user_id) }));
-      setStaffList((staff || []) as StaffProfile[]);
     }
     setRequests(reqs);
     setLoading(false);

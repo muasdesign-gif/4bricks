@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { LogoFull, Logo } from '@/components/Logo';
 import { ceoNav, staffNav } from '@/config/navigation';
-import { getGreeting, formatPKR } from '@/lib/format';
+import { getGreeting } from '@/lib/format';
 import { Menu, X, Bell, LogOut, ChevronLeft } from 'lucide-react';
 import { useNotifications } from '@/hooks/useNotifications';
 

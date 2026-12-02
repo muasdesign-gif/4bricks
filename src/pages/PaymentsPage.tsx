@@ -6,7 +6,7 @@ import { PageHeader, LoadingState, EmptyState, KpiCard } from '@/components/ui';
 import { Modal } from '@/components/Modal';
 import { formatPKR, formatDate, getStatusBadgeClass } from '@/lib/format';
 import { Banknote, Plus, TrendingUp, TrendingDown, AlertCircle } from 'lucide-react';
-import type { Payment, FinanceEntry, Deal, PayrollItem, Commission } from '@/types';
+import type { Payment, FinanceEntry, Deal } from '@/types';
 
 const METHODS = ['Cash', 'Bank Transfer', 'Cheque', 'Online', 'Other'];
 

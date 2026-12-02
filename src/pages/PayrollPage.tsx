@@ -3,10 +3,10 @@ import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, EmptyState } from '@/components/ui';
-import { Modal, ConfirmDialog } from '@/components/Modal';
+import { Modal } from '@/components/Modal';
 import { formatPKR, formatDate, getStatusBadgeClass, todayInKarachi } from '@/lib/format';
 import { Receipt, Plus, Check, FileText, Printer } from 'lucide-react';
-import type { PayrollRun, PayrollItem, StaffProfile, SalarySlip } from '@/types';
+import type { PayrollRun, PayrollItem, StaffProfile } from '@/types';
 
 export function PayrollPage() {
   const { profile } = useAuth();

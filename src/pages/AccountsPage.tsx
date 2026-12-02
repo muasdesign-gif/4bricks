@@ -5,7 +5,7 @@ import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, ErrorState, EmptyState, KpiCard } from '@/components/ui';
 import { Modal, ConfirmDialog } from '@/components/Modal';
 import { formatPKR, formatDate, getStatusBadgeClass } from '@/lib/format';
-import { Wallet, Plus, TrendingUp, TrendingDown, Scale, Edit, RotateCcw, Trash2 } from 'lucide-react';
+import { Wallet, Plus, TrendingUp, TrendingDown, Scale, RotateCcw } from 'lucide-react';
 import type { FinanceEntry } from '@/types';
 
 const CATEGORIES = ['Commission Income', 'Agency Fee', 'Consultation', 'Rent Collection', 'Salary', 'Office Rent', 'Utilities', 'Marketing', 'Travel', 'Supplies', 'Other'];

@@ -3,11 +3,11 @@ import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, EmptyState } from '@/components/ui';
-import { formatDate, getStatusBadgeClass } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { CheckSquare, Check, X, AlertCircle } from 'lucide-react';
 import type { Property } from '@/types';
 
-export function ApprovalsPage({ onNavigate }: { onNavigate: (v: string) => void }) {
+export function ApprovalsPage() {
   const { profile } = useAuth();
   const { toast } = useToast();
   const [pending, setPending] = useState<Property[]>([]);

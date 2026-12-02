@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { PageHeader, LoadingState, EmptyState } from '@/components/ui';
 import { Modal, ConfirmDialog } from '@/components/Modal';
 import { formatDate } from '@/lib/format';
-import { Plus, Edit, KeyRound, UserCheck, UserX, Shield } from 'lucide-react';
+import { Plus, KeyRound, UserCheck, UserX, Shield } from 'lucide-react';
 import type { StaffProfile, StaffPermissions } from '@/types';
 
 const PERMISSION_KEYS: { key: keyof StaffPermissions; label: string }[] = [
@@ -24,7 +24,6 @@ export function StaffPage() {
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
-  const [showEdit, setShowEdit] = useState<StaffProfile | null>(null);
   const [showPerms, setShowPerms] = useState<StaffProfile | null>(null);
   const [showReset, setShowReset] = useState<StaffProfile | null>(null);
   const [showToggle, setShowToggle] = useState<StaffProfile | null>(null);

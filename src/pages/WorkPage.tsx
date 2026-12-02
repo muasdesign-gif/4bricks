@@ -64,8 +64,6 @@ export function WorkPage() {
 
   if (loading) return <LoadingState />;
   const filtered = isCeo && selectedUser ? logs.filter((l) => l.user_id === selectedUser) : logs;
-  const today = todayInKarachi();
-
   return (
     <div className="space-y-6">
       <PageHeader title={isCeo ? 'Daily Work' : 'My Daily Work'} subtitle="Daily work submissions and tasks" actions={!isCeo && <button onClick={() => { setEditing(null); setShowForm(true); }} className="btn-gold"><Plus size={18} /> New Log</button>} />

@@ -3,21 +3,20 @@ import { useAuth } from '@/context/AuthContext';
 import { useLeads } from '@/hooks/useLeads';
 import { useToast } from '@/context/ToastContext';
 import { supabase } from '@/lib/supabase';
-import { callAdminFunction } from '@/lib/supabase';
-import { PageHeader, KpiCard, LoadingState, ErrorState, EmptyState } from '@/components/ui';
+import { PageHeader, LoadingState, ErrorState, EmptyState } from '@/components/ui';
 import { Modal, ConfirmDialog } from '@/components/Modal';
-import { formatPKR, formatDate, formatDateTime, getStatusBadgeClass, normalizePhone, isValidPhone, todayInKarachi } from '@/lib/format';
-import { Users, Plus, Search, Phone, Trash2, Edit, X, Clock, ChevronRight, Upload, Play, Download } from 'lucide-react';
+import { formatPKR, formatDate, formatDateTime, getStatusBadgeClass, normalizePhone, isValidPhone } from '@/lib/format';
+import { Users, Plus, Search, Phone, Trash2, Edit, Clock, ChevronRight, Upload, Play, Download } from 'lucide-react';
 import type { Lead, LeadEvent, StaffProfile, LeadStatus, LeadIntent, MediaFile } from '@/types';
 
 const STATUSES: LeadStatus[] = ['Incoming', 'Assigned', 'Contacted', 'Follow-up Required', 'Visit Planned', 'Visit Completed', 'Negotiation', 'Closed Won', 'Closed Lost'];
 const INTENTS: LeadIntent[] = ['rent', 'purchase', 'sell'];
 const SOURCES = ['Public Form', 'Walk-in', 'Phone', 'Referral', 'Social Media', 'Other'];
 
-export function ClientsPage({ leadId, onNavigate }: { leadId?: string; onNavigate: (v: string) => void }) {
+export function ClientsPage({ leadId }: { leadId?: string }) {
   const { profile } = useAuth();
   const isCeo = profile?.role === 'ceo';
-  const { leads, loading, error, createLead, updateLead, assignLead, softDeleteLead, addEvent, getEvents, updateStatus, reload } = useLeads();
+  const { leads, loading, error, createLead, updateLead, assignLead, softDeleteLead, addEvent, getEvents, updateStatus } = useLeads();
   const { toast } = useToast();
 
   const [search, setSearch] = useState('');

@@ -1,10 +1,10 @@
 import { useMemo, useState, useRef, useEffect } from 'react';
 import {
   AlertCircle, ArrowDownToLine, ArrowUpToLine, CalendarDays,
-  Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, ExternalLink, Filter,
-  MessageCircle, MessageSquare, MoreHorizontal, Phone, Plus, Search, Send, X,
+  ChevronLeft, ChevronRight, Clock3, Download,
+  MessageCircle, MessageSquare, Phone, Plus, Search, Send, X,
   CheckCircle2, UsersRound, Trash2, Eye, Pencil, CalendarPlus,
-  Bell, Folder, Printer, Upload, Video, FileVideo, FileSpreadsheet,
+  Bell, Printer, Upload, FileVideo, FileSpreadsheet,
   Building2, UserRound, TrendingUp,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -309,7 +309,6 @@ export function WorkspaceLeads() {
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<string>('All');
   const [showAdd, setShowAdd] = useState(false);
-  const [showImport, setShowImport] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -396,6 +395,7 @@ export function WorkspaceLeads() {
       {user?.isOwner && selectedIds.size > 0 && <button onClick={() => { if (confirm(`Delete ${selectedIds.size} selected lead(s)?`)) { selectedIds.forEach((id) => deleteLead(id)); setSelectedIds(new Set()); } }} className="flex items-center gap-2 bg-red-500 text-white border border-red-500 rounded-xl px-3.5 py-2 text-xs font-semibold hover:bg-red-600 transition"><Trash2 className="w-3.5 h-3.5" />Delete Selected ({selectedIds.size})</button>}
       <ActionButton primary onClick={() => setShowAdd(true)}><Plus className="w-3.5 h-3.5" />Add Lead</ActionButton>
     </>} />
+    {importMsg && <p role="status" className="mt-3 rounded-xl bg-slate-50 px-4 py-2.5 text-xs text-slate-700">{importMsg}</p>}
     <div className="flex gap-2 mt-4 overflow-x-auto">{STATUS_TABS.map((tab) => (
       <button key={tab} onClick={() => setActiveTab(tab)} className={`rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap border transition ${activeTab === tab ? 'bg-[#10213f] text-white border-[#10213f]' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>{tab}</button>
     ))}</div>
@@ -1781,7 +1781,6 @@ export function PropertiesWorkspacePage() {
   const { user } = useAuth();
   const { properties, loading, reload } = useProperties();
   const [showAdd, setShowAdd] = useState(false);
-  const [showImport, setShowImport] = useState(false);
   const [search, setSearch] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
@@ -2102,11 +2101,11 @@ function PropertyFormModal({ onClose, onSave }: { onClose: () => void; onSave: (
         </div>
         <div className="space-y-2">
           <label className="text-xs font-semibold text-slate-600">Property Photo</label>
-          {form.image_url ? <div className="relative"><img src={form.image_url} alt="Preview" className="w-full h-32 rounded-xl object-cover" /><button type="button" onClick={() => setForm({ ...form, image_url: '' })} className="absolute top-1 right-1 bg-black/60 rounded-lg p-1"><X className="w-3 h-3 text-white" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><Upload className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">Upload photo</span><input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} /></label>}
+          {form.image_url ? <div className="relative"><img src={form.image_url} alt="Preview" className="w-full h-32 rounded-xl object-cover" /><button type="button" onClick={() => setForm({ ...form, image_url: '' })} className="absolute top-1 right-1 bg-black/60 rounded-lg p-1"><X className="w-3 h-3 text-white" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><Upload className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload photo'}</span><input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={handleImageUpload} /></label>}
         </div>
         <div className="space-y-2">
           <label className="text-xs font-semibold text-slate-600">Property Video (optional)</label>
-          {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">Upload video</span><input type="file" accept="video/*" className="hidden" onChange={handleVideoUpload} /></label>}
+          {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload video'}</span><input type="file" accept="video/*" className="hidden" disabled={uploading} onChange={handleVideoUpload} /></label>}
         </div>
         <button type="submit" disabled={uploading || saving} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 rounded-xl disabled:opacity-50">{saving ? 'Saving...' : uploading ? 'Uploading...' : 'Add Property'}</button>
       </form>
@@ -2231,11 +2230,11 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
             </div>
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-600">Property Photo</label>
-              {form.image_url ? <div className="relative"><img src={form.image_url} alt="Preview" className="w-full h-32 rounded-xl object-cover" /><button type="button" onClick={() => setForm({ ...form, image_url: '' })} className="absolute top-1 right-1 bg-black/60 rounded-lg p-1"><X className="w-3 h-3 text-white" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><Upload className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">Upload photo</span><input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} /></label>}
+              {form.image_url ? <div className="relative"><img src={form.image_url} alt="Preview" className="w-full h-32 rounded-xl object-cover" /><button type="button" onClick={() => setForm({ ...form, image_url: '' })} className="absolute top-1 right-1 bg-black/60 rounded-lg p-1"><X className="w-3 h-3 text-white" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><Upload className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload photo'}</span><input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={handleImageUpload} /></label>}
             </div>
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-600">Property Video (optional)</label>
-              {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">Upload video</span><input type="file" accept="video/*" className="hidden" onChange={handleVideoUpload} /></label>}
+              {form.video_url ? <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"><FileVideo className="w-4 h-4 text-slate-500" /><span className="text-xs text-slate-600 flex-1 truncate">Video uploaded</span><button type="button" onClick={() => setForm({ ...form, video_url: '' })} className="text-slate-400 hover:text-red-500"><X className="w-3.5 h-3.5" /></button></div> : <label className="flex flex-col items-center justify-center w-full h-20 rounded-xl border-2 border-dashed border-slate-200 cursor-pointer hover:bg-slate-50"><FileVideo className="w-5 h-5 text-slate-400" /><span className="text-xs text-slate-400 mt-1">{uploading ? 'Uploading...' : 'Upload video'}</span><input type="file" accept="video/*" className="hidden" disabled={uploading} onChange={handleVideoUpload} /></label>}
             </div>
             <div className="flex gap-2">
               <button type="submit" className="flex-1 bg-slate-800 text-white font-semibold py-2.5 rounded-xl text-sm">Save</button>

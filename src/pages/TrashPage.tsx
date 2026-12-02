@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, EmptyState } from '@/components/ui';
-import { Modal, ConfirmDialog } from '@/components/Modal';
+import { ConfirmDialog } from '@/components/Modal';
 import { formatDate } from '@/lib/format';
 import { Trash2, RotateCcw, X } from 'lucide-react';
 import type { TrashItem } from '@/types';

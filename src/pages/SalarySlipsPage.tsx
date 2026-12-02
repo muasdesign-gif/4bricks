@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { PageHeader, LoadingState, EmptyState } from '@/components/ui';
 import { formatDate, formatPKR } from '@/lib/format';
 import { Receipt, Printer, FileText } from 'lucide-react';
-import type { SalarySlip, PayrollItem, StaffProfile } from '@/types';
+import type { SalarySlip, PayrollItem } from '@/types';
 
 export function SalarySlipsPage() {
   const { profile } = useAuth();

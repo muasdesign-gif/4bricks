@@ -3,9 +3,8 @@ import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '@/components/ui';
-import { Modal } from '@/components/Modal';
-import { formatDateTime, formatDate, todayInKarachi } from '@/lib/format';
-import { CalendarCheck, LogIn, LogOut, Clock, AlertCircle } from 'lucide-react';
+import { formatDateTime } from '@/lib/format';
+import { CalendarCheck, LogIn, LogOut } from 'lucide-react';
 import type { AttendanceSession, StaffProfile } from '@/types';
 
 export function AttendancePage() {
@@ -60,8 +59,6 @@ export function AttendancePage() {
   if (error) return <ErrorState message={error} />;
 
   const filteredSessions = isCeo && selectedUser ? sessions.filter((s) => s.user_id === selectedUser) : sessions;
-  const today = todayInKarachi();
-
   return (
     <div className="space-y-6">
       <PageHeader title={isCeo ? 'Attendance' : 'My Attendance'} subtitle="Check-in and check-out records" />

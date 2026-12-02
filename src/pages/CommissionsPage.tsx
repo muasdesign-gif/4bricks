@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, EmptyState, KpiCard } from '@/components/ui';
 import { Modal } from '@/components/Modal';
-import { formatPKR, formatDate, getStatusBadgeClass } from '@/lib/format';
+import { formatPKR, getStatusBadgeClass } from '@/lib/format';
 import { Percent, Plus, Calculator } from 'lucide-react';
 import type { Commission, CommissionRule, Deal, StaffProfile } from '@/types';
 

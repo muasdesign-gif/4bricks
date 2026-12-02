@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import {
   Crown, Users, Home, TrendingUp, CheckCircle2, Clock, UserCheck, UserX,
-  AlertCircle, Activity, Award, Building2, Eye, Trash2, X, Plus, ArrowUpToLine, ArrowDownToLine, Printer, FileSpreadsheet,
+  AlertCircle, Activity, Building2, Trash2, X, ArrowUpToLine, ArrowDownToLine, FileSpreadsheet,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLeads, useProperties, useAgents, useProfiles, useSharedContacts } from '@/lib/hooks';
@@ -11,7 +11,7 @@ import type { AdminTab } from '@/types';
 export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const { leads, reload: reloadLeads } = useLeads();
-  const { properties, reload: reloadProperties } = useProperties();
+  const { properties, reload: reloadProperties, setProperties } = useProperties();
   const { agents, reload: reloadAgents } = useAgents();
   const { profiles, reload: reloadProfiles } = useProfiles();
   const { contacts: sharedContacts } = useSharedContacts();
@@ -21,8 +21,7 @@ export default function AdminPage() {
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
   const [selectedPropertyIds, setSelectedPropertyIds] = useState<Set<string>>(new Set());
   const [bulkMemberId, setBulkMemberId] = useState('');
-  const [importMsg, setImportMsg] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [, setImportMsg] = useState<string | null>(null);
   const leadFileRef = useRef<HTMLInputElement>(null);
 
   const activeAgents = agents.filter((a) => a.status === 'Active');
@@ -49,16 +48,6 @@ export default function AdminPage() {
   ];
   const pendingProperties = properties.filter((p) => !p.approved);
 
-  const toggleAgentStatus = async (id: string, current: string) => {
-    await supabase.from('agents').update({ status: current === 'Active' ? 'Inactive' : 'Active' }).eq('id', id);
-    reloadAgents();
-  };
-
-  const deleteAgent = async (id: string) => {
-    await supabase.from('agents').delete().eq('id', id);
-    reloadAgents();
-  };
-
   const toggleStaffStatus = async (profileId: string, isActive: boolean) => {
     await supabase.from('profiles').update({ is_active: !isActive }).eq('id', profileId);
     reloadProfiles();
@@ -79,8 +68,54 @@ export default function AdminPage() {
   };
 
   const approveProperty = async (id: string) => {
-    await supabase.from('properties').update({ approved: true }).eq('id', id);
+    const { error } = await supabase.from('properties').update({ approved: true }).eq('id', id);
+    if (error) {
+      window.alert(`Could not approve property: ${error.message}`);
+      return;
+    }
     reloadProperties();
+  };
+
+  const updatePropertyStatus = async (id: string, currentStatus: string) => {
+    const status = currentStatus.toLowerCase();
+    const nextStatus = status === 'available' ? 'rented' : status === 'rented' ? 'sold' : 'available';
+    const { error } = await supabase.from('properties').update({ status: nextStatus }).eq('id', id);
+    if (error) {
+      window.alert(`Could not update property status: ${error.message}`);
+      return;
+    }
+    setProperties((current) => current.map((property) =>
+      property.id === id ? { ...property, status: nextStatus } : property
+    ));
+  };
+
+  const approveProperties = async (ids?: string[]) => {
+    const selectedPending = ids
+      ? pendingProperties.filter((property) => ids.includes(property.id))
+      : pendingProperties;
+    if (selectedPending.length === 0) return;
+
+    const confirmationMessage = ids
+      ? `Approve ${selectedPending.length} selected pending properties?`
+      : `Approve all ${selectedPending.length} pending properties in the inventory?`;
+    if (!window.confirm(confirmationMessage)) return;
+
+    let query = supabase.from('properties').update({ approved: true }).eq('approved', false);
+    if (ids) query = query.in('id', selectedPending.map((property) => property.id));
+    const { data, error } = await query.select('id');
+    if (error) {
+      window.alert(`Could not approve properties: ${error.message}`);
+      return;
+    }
+
+    const approvedCount = data?.length ?? 0;
+    setSelectedPropertyIds(new Set());
+    reloadProperties();
+    window.alert(
+      approvedCount === selectedPending.length
+        ? `Successfully approved ${approvedCount} properties.`
+        : `Approved ${approvedCount} of ${selectedPending.length} properties. Some may already have been approved.`,
+    );
   };
 
   const removeProperties = async (ids: string[], confirmationMessage: string) => {
@@ -151,28 +186,6 @@ export default function AdminPage() {
     reloadLeads();
   };
 
-  const handleAgentImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const rows = parseCSV(text);
-    if (rows.length === 0) { setImportMsg('No valid rows found'); return; }
-    const { data: { user } } = await supabase.auth.getUser();
-    const toInsert = rows.map((r) => ({
-      name: r.name || r['full name'] || 'Unknown',
-      email: r.email || null,
-      phone: r.phone || r['phone number'] || null,
-      role: r.role || 'Agent',
-      status: r.status || 'Active',
-      join_date: r['join date'] || new Date().toISOString().split('T')[0],
-      created_by: user!.id,
-    }));
-    const { error } = await supabase.from('agents').insert(toInsert);
-    if (error) setImportMsg('Import failed. Check CSV format.');
-    else { setImportMsg(`Imported ${toInsert.length} agents successfully`); reloadAgents(); }
-    if (fileRef.current) fileRef.current.value = '';
-  };
-
   const handleAddAgent = async (data: { name: string; email: string; phone: string; role: string }) => {
     const { data: { user } } = await supabase.auth.getUser();
     await supabase.from('agents').insert({
@@ -186,11 +199,6 @@ export default function AdminPage() {
     });
     reloadAgents();
     setShowAddAgent(false);
-  };
-
-  const exportAgents = () => {
-    exportToCSV('agents.csv', ['Name', 'Email', 'Phone', 'Role', 'Status', 'Join Date'],
-      agents.map((a) => [a.name, a.email, a.phone, a.role, a.status, a.join_date]));
   };
 
   const exportLeads = () => {
@@ -416,6 +424,16 @@ export default function AdminPage() {
         <div className="space-y-6">
           <div className="flex justify-end gap-2 flex-wrap">
             <button
+              onClick={() => approveProperties([...selectedPropertyIds])}
+              disabled={selectedPropertyIds.size === 0 || !pendingProperties.some((property) => selectedPropertyIds.has(property.id))}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+            ><CheckCircle2 className="w-4 h-4" />Approve Selected ({pendingProperties.filter((property) => selectedPropertyIds.has(property.id)).length})</button>
+            <button
+              onClick={() => approveProperties()}
+              disabled={pendingProperties.length === 0}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-600 text-white border border-emerald-600 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            ><CheckCircle2 className="w-4 h-4" />Approve All Pending ({pendingProperties.length})</button>
+            <button
               onClick={() => removeProperties([...selectedPropertyIds], `Delete ${selectedPropertyIds.size} selected properties? This cannot be undone.`)}
               disabled={selectedPropertyIds.size === 0}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
@@ -436,7 +454,7 @@ export default function AdminPage() {
                   onChange={(e) => setSelectedPropertyIds(e.target.checked ? new Set(properties.map((property) => property.id)) : new Set())}
                   className="h-4 w-4 accent-slate-700"
                 />
-                <div><h2 className="text-lg font-bold text-gray-900">Property Approvals</h2><p className="text-sm text-gray-500 mt-0.5">Select properties to delete, or review and approve new listings</p></div>
+                <div><h2 className="text-lg font-bold text-gray-900">Property Approvals</h2><p className="text-sm text-gray-500 mt-0.5">Select properties to approve or delete, or approve all pending listings together</p></div>
               </div>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-600">{pendingProperties.length} pending</span>
             </div>
@@ -458,6 +476,18 @@ export default function AdminPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1"><p className="text-sm font-medium text-gray-800 truncate">{prop.title}</p>{prop.approved ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Approved</span> : <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600">Pending</span>}</div>
                   <div className="flex items-center gap-3 text-xs text-gray-400"><span>{prop.price || '—'}</span><span>·</span><span>{prop.location || '—'}</span></div>
+                  <button
+                    onClick={() => updatePropertyStatus(prop.id, prop.status)}
+                    aria-label={`Change ${prop.title} status from ${prop.status}`}
+                    title="Click to cycle: Available → Rented → Sold → Available"
+                    className={`mt-2 text-xs font-semibold px-2.5 py-1 rounded-full capitalize ${
+                      prop.status.toLowerCase() === 'available'
+                        ? 'bg-green-100 text-green-700'
+                        : prop.status.toLowerCase() === 'rented'
+                          ? 'bg-blue-100 text-blue-700'
+                          : 'bg-red-100 text-red-700'
+                    }`}
+                  >{prop.status}</button>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {!prop.approved && <button onClick={() => approveProperty(prop.id)} className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 border border-emerald-200 whitespace-nowrap"><CheckCircle2 className="w-3.5 h-3.5" />Approve</button>}

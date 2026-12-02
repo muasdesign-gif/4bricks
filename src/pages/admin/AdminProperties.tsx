@@ -51,8 +51,12 @@ export default function AdminProperties() {
   }
 
   const toggleStatus = async (p: Property) => {
-    const next = p.status==='available' ? 'sold' : p.status==='sold' ? 'rented' : 'available'
-    await supabase.from('properties').update({ status: next }).eq('id', p.id)
+    const next = p.status==='available' ? 'rented' : p.status==='rented' ? 'sold' : 'available'
+    const { error: updateError } = await supabase.from('properties').update({ status: next }).eq('id', p.id)
+    if (updateError) {
+      setError(updateError.message)
+      return
+    }
     setProperties(prev => prev.map(x => x.id===p.id ? {...x, status:next} : x))
   }
 
