@@ -35,6 +35,17 @@ export function useLeads() {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    if (!user?.isOwner) return;
+    const channel = supabase
+      .channel(`leads-updates-${user.id}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'leads' }, () => {
+        void load();
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [user?.id, user?.isOwner, load]);
+
   return { leads, loading, reload: load, setLeads };
 }
 

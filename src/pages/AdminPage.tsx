@@ -155,7 +155,7 @@ export default function AdminPage() {
     const assignment = member.kind === 'profile'
       ? { assigned_to: member.id, assigned_agent_id: null }
       : { assigned_agent_id: member.id, assigned_to: null };
-    await supabase.from('leads').update({ ...assignment, updated_at: new Date().toISOString() }).eq('id', assignModalLead.id);
+    await supabase.from('leads').update({ ...assignment, assigned_seen_at: null, updated_at: new Date().toISOString() }).eq('id', assignModalLead.id);
     reloadLeads();
     setAssignModalLead(null);
     setSelectedAgentId('');
@@ -169,7 +169,7 @@ export default function AdminPage() {
       ? { assigned_to: member.id, assigned_agent_id: null }
       : { assigned_agent_id: member.id, assigned_to: null };
     await Promise.all([...selectedLeadIds].map((leadId) =>
-      supabase.from('leads').update({ ...assignment, updated_at: new Date().toISOString() }).eq('id', leadId)
+      supabase.from('leads').update({ ...assignment, assigned_seen_at: null, updated_at: new Date().toISOString() }).eq('id', leadId)
     ));
     setSelectedLeadIds(new Set());
     setBulkMemberId('');
@@ -182,7 +182,7 @@ export default function AdminPage() {
     const assignment = member.kind === 'profile'
       ? { assigned_to: member.id, assigned_agent_id: null }
       : { assigned_agent_id: member.id, assigned_to: null };
-    await Promise.all(unassigned.map((l) => supabase.from('leads').update({ ...assignment, updated_at: new Date().toISOString() }).eq('id', l.id)));
+    await Promise.all(unassigned.map((l) => supabase.from('leads').update({ ...assignment, assigned_seen_at: null, updated_at: new Date().toISOString() }).eq('id', l.id)));
     reloadLeads();
   };
 
@@ -280,9 +280,9 @@ export default function AdminPage() {
           </div>
           <div className="bg-white rounded-2xl p-6 border border-gray-100">
             <h2 className="text-lg font-bold text-gray-900 mb-5">Agent Overview</h2>
-            <div className="space-y-3">{staffProfiles.slice(0, 5).map((staff) => {
+            <div className="space-y-3">{staffProfiles.map((staff) => {
               const staffLeads = leads.filter((l) => l.assigned_to === staff.id || l.assigned_agent_id === staff.id);
-              return <div key={staff.id} className="flex items-center gap-3"><div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">{(staff.full_name || staff.email).split(' ').map((n) => n[0]).join('').slice(0, 2)}</div><div className="flex-1"><p className="text-sm font-medium text-gray-800">{staff.full_name || staff.email}</p><p className="text-xs text-gray-400">{staffLeads.length} leads assigned</p></div><span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${staff.is_active ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-gray-500'}`}>{staff.is_active ? 'Active' : 'Inactive'}</span></div>;
+              return <div key={staff.id} className="flex items-center gap-3">{staff.avatar_url ? <img src={staff.avatar_url} alt={staff.full_name || ''} className="w-9 h-9 rounded-full object-cover" /> : <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">{(staff.full_name || staff.email).split(' ').map((n) => n[0]).join('').slice(0, 2)}</div>}<div className="flex-1"><p className="text-sm font-medium text-gray-800">{staff.full_name || staff.email}</p><p className="text-xs text-gray-400">{staffLeads.length} leads assigned</p></div><span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${staff.is_active ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-gray-500'}`}>{staff.is_active ? 'Active' : 'Inactive'}</span></div>;
             })}{staffProfiles.length === 0 && <p className="text-sm text-gray-400">No staff accounts yet. Create staff accounts from the Team page.</p>}</div>
           </div>
         </div>
@@ -320,7 +320,7 @@ export default function AdminPage() {
                 </tr></thead>
                 <tbody className="divide-y divide-gray-50">{staffProfiles.map((staff) => (
                   <tr key={staff.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4"><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">{(staff.full_name || staff.email).split(' ').map((n) => n[0]).join('').slice(0, 2)}</div><div><p className="text-sm font-medium text-gray-800">{staff.full_name || 'Unknown'}</p><p className="text-xs text-gray-400">{staff.email || 'No email'}</p></div></div></td>
+                    <td className="px-6 py-4"><div className="flex items-center gap-3">{staff.avatar_url ? <img src={staff.avatar_url} alt={staff.full_name || ''} className="w-10 h-10 rounded-full object-cover" /> : <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">{(staff.full_name || staff.email).split(' ').map((n) => n[0]).join('').slice(0, 2)}</div>}<div><p className="text-sm font-medium text-gray-800">{staff.full_name || 'Unknown'}</p><p className="text-xs text-gray-400">{staff.email || 'No email'}</p></div></div></td>
                     <td className="px-6 py-4"><span className="text-sm text-gray-600">{staff.role === 'owner' ? 'Owner' : 'Staff / Agent'}</span></td>
                     <td className="px-6 py-4"><span className="text-sm text-gray-600">{staff.phone || '—'}</span></td>
                     <td className="px-6 py-4"><span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${staff.is_active ? 'bg-emerald-50 text-emerald-600' : 'bg-gray-100 text-gray-500'}`}>{staff.is_active ? 'Active' : 'Inactive'}</span></td>
@@ -381,7 +381,7 @@ export default function AdminPage() {
                     className="h-4 w-4 accent-slate-700"
                   />
                   <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0">{lead.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</div>
-                  <div className="flex-1 min-w-0"><p className="text-sm font-medium text-gray-800">{lead.name}</p><p className="text-xs text-gray-400">Assigned: <span className="text-gray-600 font-medium">{lead.assigned_agent?.name || activeStaff.find((profile) => profile.id === lead.assigned_to)?.full_name || 'Unassigned'}</span></p></div>
+                  <div className="flex-1 min-w-0"><p className="text-sm font-medium text-gray-800">{lead.name}</p><p className="text-xs text-gray-400">Assigned: <span className="text-gray-600 font-medium">{lead.assigned_agent?.name || activeStaff.find((profile) => profile.id === lead.assigned_to)?.full_name || 'Unassigned'}</span></p>{(lead.assigned_to || lead.assigned_agent_id) && <p className={`mt-0.5 text-[10px] font-medium ${lead.assigned_seen_at ? 'text-emerald-600' : 'text-amber-600'}`}>{lead.assigned_seen_at ? `Seen by assigned agent · ${new Date(lead.assigned_seen_at).toLocaleString()}` : 'Not seen by assigned agent yet'}</p>}</div>
                   <button onClick={() => {
                     setAssignModalLead(lead);
                     setSelectedAgentId(

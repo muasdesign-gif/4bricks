@@ -77,6 +77,7 @@ export interface Lead {
   status: string;
   assigned_agent_id: string | null;
   assigned_to: string | null;
+  assigned_seen_at: string | null;
   notes: string | null;
   created_by: string;
   created_at: string;

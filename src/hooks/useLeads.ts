@@ -87,6 +87,7 @@ export function useLeads() {
     async (id: string, assigneeId: string | null) => {
       const updates: Partial<Lead> = {
         assignee_id: assigneeId,
+        assigned_seen_at: null,
         status: assigneeId ? 'Assigned' : 'Incoming',
         updated_at: new Date().toISOString(),
       };

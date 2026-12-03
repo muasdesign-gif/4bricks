@@ -332,7 +332,7 @@ function StaffLeadSection({ title, rows, onRemind }: { title: string; rows: Lead
 
 export function WorkspaceLeads() {
   const { user } = useAuth();
-  const { leads, loading, reload } = useLeads();
+  const { leads, loading, reload, setLeads } = useLeads();
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<string>('All');
   const [showAdd, setShowAdd] = useState(false);
@@ -343,6 +343,31 @@ export function WorkspaceLeads() {
   const [deletingSelected, setDeletingSelected] = useState(false);
   const [printLeadIds, setPrintLeadIds] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const openLead = async (lead: Lead) => {
+    setSelectedLead(lead);
+    const assignedToCurrentUser = lead.assigned_to === user?.id
+      || (!!user?.agentId && lead.assigned_agent_id === user.agentId);
+    if (user?.isOwner || !assignedToCurrentUser || lead.assigned_seen_at) return;
+
+    const seenAt = new Date().toISOString();
+    const { data, error } = await supabase
+      .from('leads')
+      .update({ assigned_seen_at: seenAt })
+      .eq('id', lead.id)
+      .is('assigned_seen_at', null)
+      .select('id')
+      .maybeSingle();
+    if (error) {
+      console.error('Failed to mark lead as seen', error);
+      return;
+    }
+    if (data) {
+      setLeads((current) => current.map((item) =>
+        item.id === lead.id ? { ...item, assigned_seen_at: seenAt } : item,
+      ));
+    }
+  };
 
   const filtered = useMemo(() => leads.filter((l) => {
     const matchesTab = activeTab === 'All' || l.status === activeTab;
@@ -502,7 +527,7 @@ export function WorkspaceLeads() {
         <tbody className="divide-y divide-slate-100">{filtered.map((lead) => (
           <tr key={lead.id} className="hover:bg-slate-50">
             <td className="px-3 py-3"><input type="checkbox" checked={selectedIds.has(lead.id)} onChange={() => setSelectedIds((prev) => { const next = new Set(prev); if (next.has(lead.id)) next.delete(lead.id); else next.add(lead.id); return next; })} className="w-4 h-4 rounded border-slate-300 cursor-pointer accent-slate-700" /></td>
-            <td className="px-3 py-3 text-xs font-semibold text-slate-800">{lead.name}<div className="text-[10px] text-slate-400 font-normal mt-0.5">{timeAgo(lead.created_at)} ago</div></td>
+            <td className="px-3 py-3 text-xs font-semibold text-slate-800">{lead.name}<div className="text-[10px] text-slate-400 font-normal mt-0.5">{timeAgo(lead.created_at)} ago</div>{user?.isOwner && (lead.assigned_to || lead.assigned_agent_id) && <div className={`mt-1 text-[10px] font-medium ${lead.assigned_seen_at ? 'text-emerald-600' : 'text-amber-600'}`}>{lead.assigned_seen_at ? `Seen by assigned agent · ${new Date(lead.assigned_seen_at).toLocaleString()}` : 'Not seen by assigned agent yet'}</div>}</td>
             <td className="px-3 py-3 text-xs text-slate-600">{lead.property_interest || '—'}</td>
             <td className="px-3 py-3 text-xs text-slate-600">{lead.area || '—'}</td>
             <td className="px-3 py-3 text-xs text-slate-600 whitespace-nowrap">{lead.budget || '—'}</td>
@@ -510,7 +535,7 @@ export function WorkspaceLeads() {
               {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select></td>
             <td className="px-3 py-3"><div className="flex gap-1">
-              <button onClick={() => setSelectedLead(lead)} className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50" title="View details"><Eye className="w-3.5 h-3.5 text-slate-500" /></button>
+              <button onClick={() => { void openLead(lead); }} className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50" title="View details"><Eye className="w-3.5 h-3.5 text-slate-500" /></button>
               <a href={`tel:${lead.phone}`} className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50" title="Call"><Phone className="w-3.5 h-3.5 text-slate-500" /></a>
               <a href={waReminderLink(lead.phone, lead.name, lead.property_interest || 'property enquiry')} target="_blank" rel="noreferrer" className="p-1.5 border border-slate-200 rounded-lg hover:bg-slate-50" title="WhatsApp Reminder"><MessageCircle className="w-3.5 h-3.5 text-emerald-600" /></a>
               {user?.isOwner && <button onClick={() => deleteLead(lead.id)} className="p-1.5 border border-red-200 rounded-lg hover:bg-red-50" title="Delete"><Trash2 className="w-3.5 h-3.5 text-red-500" /></button>}
@@ -1097,7 +1122,7 @@ function AssignLeadModal({ profile, onClose, onSaved }: { profile: Profile; onCl
   const handleSave = async () => {
     setSaving(true);
     if (mode === 'existing' && selectedLeadId) {
-      await supabase.from('leads').update({ assigned_agent_id: profile.id, updated_at: new Date().toISOString() }).eq('id', selectedLeadId);
+      await supabase.from('leads').update({ assigned_to: null, assigned_agent_id: profile.id, assigned_seen_at: null, updated_at: new Date().toISOString() }).eq('id', selectedLeadId);
     } else if (mode === 'new' && form.name) {
       await supabase.from('leads').insert({
         name: form.name,
@@ -1747,6 +1772,10 @@ export function ContactsPage() {
     setPage((current) => Math.min(current, Math.max(totalPages - 1, 0)));
   }, [totalPages]);
   const visibleContacts = filteredContacts.slice(page * CONTACTS_PAGE_SIZE, (page + 1) * CONTACTS_PAGE_SIZE);
+  const changePage = (nextPage: number) => {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -1843,9 +1872,9 @@ export function ContactsPage() {
       {filteredContacts.length > 0 && <div className="flex flex-col gap-3 border-t border-slate-100 p-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
         <p>Showing {page * CONTACTS_PAGE_SIZE + 1}–{Math.min((page + 1) * CONTACTS_PAGE_SIZE, filteredContacts.length)} of {filteredContacts.length} agents · A–Z</p>
         <div className="flex items-center justify-between gap-3 sm:justify-end">
-          <button onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="h-3.5 w-3.5" />Previous</button>
+          <button onClick={() => changePage(Math.max(0, page - 1))} disabled={page === 0} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="h-3.5 w-3.5" />Previous</button>
           <span>Page {page + 1} of {totalPages}</span>
-          <button onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))} disabled={page >= totalPages - 1} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Next<ChevronRight className="h-3.5 w-3.5" /></button>
+          <button onClick={() => changePage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Next<ChevronRight className="h-3.5 w-3.5" /></button>
         </div>
       </div>}
     </div>}
