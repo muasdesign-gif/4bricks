@@ -69,6 +69,15 @@ function initialsOf(name: string) {
   return name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 }
 
+function formatDatabaseError(error: { message: string; code?: string; details?: string | null; hint?: string | null }) {
+  return [
+    error.message,
+    error.code && `Code: ${error.code}`,
+    error.details && `Details: ${error.details}`,
+    error.hint && `Hint: ${error.hint}`,
+  ].filter(Boolean).join(' — ');
+}
+
 function Badge({ children, tone = 'slate' }: { children: React.ReactNode; tone?: string }) {
   const styles: Record<string, string> = { slate: 'bg-slate-100 text-slate-600', red: 'bg-red-50 text-red-600 border border-red-100', green: 'bg-emerald-50 text-emerald-600', purple: 'bg-violet-50 text-violet-700', orange: 'bg-orange-50 text-orange-600', blue: 'bg-blue-50 text-blue-600' };
   return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${styles[tone] || styles.slate}`}>{children}</span>;
@@ -395,7 +404,7 @@ export function WorkspaceLeads() {
     try {
       const { data, error } = await supabase.from('leads').delete().eq('id', id).select('id').maybeSingle();
       if (error) {
-        setDeleteMsg({ text: `Could not delete lead: ${error.message}`, success: false });
+        setDeleteMsg({ text: `Could not delete lead: ${formatDatabaseError(error)}`, success: false });
         return false;
       }
       if (!data) {
@@ -423,18 +432,28 @@ export function WorkspaceLeads() {
     setDeletingSelected(true);
     const ids = [...selectedIds];
     try {
-      const { data, error } = await supabase.from('leads').delete().in('id', ids).select('id');
-      if (error) {
-        setDeleteMsg({ text: `Could not delete selected leads: ${error.message}`, success: false });
-        return;
+      const deletedIds = new Set<string>();
+      let deletionError: { message: string; code?: string; details?: string | null; hint?: string | null } | null = null;
+      for (let offset = 0; offset < ids.length; offset += 50) {
+        const batch = ids.slice(offset, offset + 50);
+        const { data, error } = await supabase.from('leads').delete().in('id', batch).select('id');
+        if (error) {
+          deletionError = error;
+          break;
+        }
+        (data || []).forEach((lead) => deletedIds.add(lead.id));
       }
 
-      const deletedIds = new Set((data || []).map((lead) => lead.id));
       setSelectedIds((previous) => new Set([...previous].filter((id) => !deletedIds.has(id))));
       if (selectedLead && deletedIds.has(selectedLead.id)) setSelectedLead(null);
       await reload();
 
-      if (deletedIds.size === ids.length) {
+      if (deletionError) {
+        setDeleteMsg({
+          text: `Deleted ${deletedIds.size} of ${ids.length} leads. Remaining leads could not be deleted: ${formatDatabaseError(deletionError)}`,
+          success: false,
+        });
+      } else if (deletedIds.size === ids.length) {
         setDeleteMsg({ text: `${deletedIds.size} lead(s) deleted successfully.`, success: true });
       } else {
         setDeleteMsg({
