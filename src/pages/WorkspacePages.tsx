@@ -1,11 +1,11 @@
 import { useMemo, useState, useRef, useEffect } from 'react';
 import {
-  AlertCircle, ArrowDownToLine, ArrowUpToLine, CalendarDays,
+  ArrowDownToLine, ArrowUpToLine, ArrowRight, CalendarDays, CalendarClock,
   ChevronLeft, ChevronRight, Clock3, Download,
   MessageCircle, MessageSquare, Phone, Plus, Search, Send, X,
-  CheckCircle2, UsersRound, Trash2, Eye, Pencil, CalendarPlus,
+  CheckCircle2, UsersRound, Trash2, Eye, Pencil, CalendarPlus, Handshake, Percent, UserPlus,
   Bell, Printer, Upload, FileVideo, FileSpreadsheet,
-  Building2, UserRound, TrendingUp,
+  Building2, UserRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLeads, useProperties, useMessages, useAttendance, useProfiles, useSharedContacts } from '@/lib/hooks';
@@ -126,20 +126,10 @@ export function WorkspaceDashboard({ onNavigate }: WorkspacePageProps) {
   const activeStaff = profiles.filter((profile) =>
     profile.role !== 'owner' && profile.is_active !== false,
   );
-  const notContacted = leads.filter((lead) => lead.status === 'New');
   const closed = leads.filter((lead) => lead.status === 'Closed');
   const visits = leads.filter((lead) => lead.status === 'Visit Scheduled');
-  const stats = [
-    { label: 'Total Leads', value: leads.length, note: 'All active enquiries', tone: 'slate', page: 'leads' as Page, icon: UsersRound },
-    { label: 'Properties', value: properties.length, note: 'Active listings', tone: 'blue', page: 'properties' as Page, icon: Building2 },
-    { label: 'Not Contacted', value: notContacted.length, note: 'Never contacted', tone: 'red', page: 'leads' as Page, icon: AlertCircle },
-    { label: 'Follow-ups', value: leads.filter((lead) => lead.status === 'Contacted' || lead.status === 'Negotiating').length, note: 'Pending follow-ups', tone: 'orange', page: 'followups' as Page, icon: Clock3 },
-    { label: 'Site Visits', value: visits.length, note: 'Upcoming visits', tone: 'blue', page: 'visits' as Page, icon: CalendarDays },
-    { label: 'Won', value: closed.length, note: 'Closed deals', tone: 'green', page: 'pipeline' as Page, icon: CheckCircle2 },
-    { label: 'Team Members', value: profiles.filter((profile) => profile.role !== 'owner' && profile.is_active).length, note: 'Active team accounts', tone: 'slate', page: 'team' as Page, icon: UserRound },
-    { label: 'Karachi Agents', value: sharedContacts.length, note: 'Shared agent contacts', tone: 'blue', page: 'contacts' as Page, icon: UsersRound },
-    { label: 'Conversion Rate', value: leads.length > 0 ? `${((closed.length / leads.length) * 100).toFixed(0)}%` : '0%', note: 'Closed / Total', tone: 'green', page: 'reports' as Page, icon: TrendingUp },
-  ];
+  const pendingFollowUps = leads.filter((lead) => lead.status === 'Contacted' || lead.status === 'Negotiating');
+  const conversionRate = leads.length > 0 ? `${((closed.length / leads.length) * 100).toFixed(0)}%` : '0%';
 
   if (selectedStaff && user?.isOwner) {
     return <StaffWorkDetails profile={selectedStaff} leads={leads} onBack={() => setSelectedStaffId(null)} />;
@@ -147,42 +137,103 @@ export function WorkspaceDashboard({ onNavigate }: WorkspacePageProps) {
 
   if (loading) return <div className="p-8 text-center text-sm text-slate-400">Loading your dashboard...</div>;
 
-  return <div className="min-h-full">
-    <PageHeader title={`Welcome back, ${user?.name?.split(' ')[0] || 'there'}`} description="Here's what's happening across your workspace today." />
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mt-5">{stats.map(({ label, value, note, tone, page, icon: Icon }) => (
-      <button key={label} onClick={() => onNavigate(page)} className={`bg-white rounded-2xl border ${tone === 'red' ? 'border-red-200' : tone === 'orange' ? 'border-orange-200' : 'border-slate-100'} p-4 min-h-[100px] text-left hover:shadow-md transition-all`}>
-        <div className="flex justify-between items-start">
-          <p className="text-xs text-slate-500">{label}</p>
-          <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${tone === 'red' ? 'bg-red-50 text-red-600' : tone === 'orange' ? 'bg-orange-50 text-orange-600' : tone === 'green' ? 'bg-emerald-50 text-emerald-600' : tone === 'blue' ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-600'}`}><Icon className="w-3.5 h-3.5" /></span>
-        </div>
-        <p className={`mt-2 text-2xl font-semibold ${tone === 'red' ? 'text-red-600' : tone === 'orange' ? 'text-orange-600' : tone === 'green' ? 'text-emerald-600' : tone === 'blue' ? 'text-blue-600' : 'text-slate-900'}`}>{value}</p>
-        <p className="text-[10px] text-slate-400 mt-0.5">{note}</p>
-      </button>
-    ))}</div>
+  return <div className="-m-4 min-h-[calc(100vh-52px)] bg-[#fbf9f6] p-4 text-slate-800 md:-m-5 md:p-5 lg:-m-6 lg:p-6">
+    <div className="mb-3">
+      <h1 className="text-xl font-bold leading-tight text-slate-800 sm:text-2xl">
+        Welcome back, <span className="text-amber-600">{user?.name?.split(' ')[0] || 'there'}</span>
+      </h1>
+      <p className="mt-0.5 text-xs text-slate-500">Here's what's happening across your workspace today.</p>
+    </div>
+
     {newLeads.length > 0 && (
-      <section className="mt-4 bg-white rounded-2xl border border-slate-100 p-4">
-        <div className="pb-4 border-b border-slate-100">
-          <div className="flex gap-3 items-start">
-            <span className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><AlertCircle className="w-4 h-4" /></span>
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">New Leads</p>
-              <h2 className="font-semibold text-slate-900 mt-1">{newLeads.length} new lead{newLeads.length > 1 ? 's' : ''} need first contact.</h2>
-            </div>
-          </div>
-        </div>
-        {activeStaff.length > 0 ? (
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-            {activeStaff.map((profile) => (
-              <button key={profile.id} onClick={() => setSelectedStaffId(profile.id)} className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-left text-xs font-semibold text-slate-800 hover:border-blue-200 hover:bg-blue-50 transition">
-                {profile.full_name || profile.email}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs text-slate-500">No staff are assigned to these new leads yet.</div>
-        )}
-      </section>
+      <button onClick={() => onNavigate('leads')} className="mb-2.5 flex w-full items-center gap-3 rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 to-[#fffaf0] px-3 py-2.5 text-left shadow-sm transition hover:border-amber-400 sm:px-4">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700"><UserPlus className="h-4 w-4" /></span>
+        <span className="h-5 w-px shrink-0 bg-amber-500" />
+        <span className="min-w-0 flex-1 text-sm font-bold text-slate-800">
+          {newLeads.length} new lead{newLeads.length === 1 ? '' : 's'} need{newLeads.length === 1 ? 's' : ''} first contact.
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-900 shadow-sm">
+          View lead <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </button>
     )}
+
+    <div className="grid gap-2.5 md:grid-cols-3">
+      <button onClick={() => onNavigate('properties')} className="group relative flex min-h-[156px] overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-slate-300 md:col-span-2">
+        <img src="/dashboard-property.jpg" alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]" />
+        <div className="absolute inset-0 bg-gradient-to-r from-white from-0% via-white/90 via-25% to-transparent to-45%" />
+        <div className="relative z-10 flex w-full max-w-[270px] flex-col items-start justify-center p-5 sm:p-6">
+          <span className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Building2 className="h-4 w-4" /> Properties</span>
+          <span className="mt-1 text-[42px] font-bold leading-none text-slate-800">{properties.length}</span>
+          <span className="mt-1 text-sm text-slate-600">Active listings</span>
+          <span className="mt-2 inline-flex items-center gap-2 rounded-lg bg-[#28643a] px-4 py-2 text-xs font-bold text-white transition group-hover:bg-[#1f512f]">
+            View properties <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+        </div>
+      </button>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+        <h2 className="mb-2 text-base font-bold text-slate-800">Today</h2>
+        <div className="space-y-1.5">
+          <button onClick={() => onNavigate('leads')} className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-red-50 text-red-500"><Phone className="h-4 w-4" /></span>
+            <span className="flex-1 text-xs text-slate-700">Not contacted</span>
+            <span className="text-base font-bold text-red-500">{newLeads.length}</span>
+          </button>
+          <button onClick={() => onNavigate('followups')} className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-50 text-amber-600"><Clock3 className="h-4 w-4" /></span>
+            <span className="flex-1 text-xs text-slate-700">Pending follow-ups</span>
+            <span className="text-base font-bold text-amber-600">{pendingFollowUps.length}</span>
+          </button>
+          <button onClick={() => onNavigate('visits')} className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-sky-50 text-sky-600"><CalendarClock className="h-4 w-4" /></span>
+            <span className="flex-1 text-xs text-slate-700">Upcoming visits</span>
+            <span className="text-base font-bold text-sky-600">{visits.length}</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+      {[
+        { label: 'Total leads', value: leads.length, icon: UserRound, tone: 'amber', page: 'leads' as Page },
+        { label: 'Won', value: closed.length, icon: Handshake, tone: 'green', page: 'pipeline' as Page },
+        { label: 'Conversion', value: conversionRate, icon: Percent, tone: 'blue', page: 'reports' as Page },
+        { label: 'Team members', value: activeStaff.length, icon: UsersRound, tone: 'cyan', page: 'team' as Page },
+        { label: 'Karachi agents', value: sharedContacts.length.toLocaleString(), icon: Building2, tone: 'amber', page: 'contacts' as Page },
+      ].map(({ label, value, icon: Icon, tone, page }) => {
+        const colors: Record<string, string> = {
+          amber: 'text-amber-700 bg-amber-50',
+          green: 'text-emerald-700 bg-emerald-50',
+          blue: 'text-sky-700 bg-sky-50',
+          cyan: 'text-emerald-700 bg-emerald-50',
+        };
+        return <button key={label} onClick={() => onNavigate(page)} className={`flex min-h-[66px] items-center gap-2 rounded-xl border px-2.5 py-2 text-left shadow-sm transition hover:border-slate-300 sm:gap-3 sm:px-3 ${label === 'Total leads' ? 'border-amber-200 bg-[#fffaf1]' : 'border-slate-200 bg-white'}`}>
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${colors[tone]}`}><Icon className="h-[18px] w-[18px]" /></span>
+          <span className="min-w-0">
+            <span className="block truncate text-[10px] text-slate-600 sm:text-[11px]">{label}</span>
+            <span className="block text-xl font-bold leading-tight text-slate-800 sm:text-2xl">{value}</span>
+          </span>
+        </button>;
+      })}
+    </div>
+
+    <section className="mt-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+      <div className="mb-2.5 flex items-center gap-2 text-base font-bold text-slate-800">
+        <UsersRound className="h-5 w-5 text-emerald-700" /> Team Directory
+      </div>
+      {activeStaff.length > 0 ? (
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4">
+          {activeStaff.map((profile) => (
+            <button key={profile.id} onClick={() => setSelectedStaffId(profile.id)} className="truncate rounded-md border border-slate-200 bg-[#fbfbfa] px-3 py-2 text-left text-[10px] font-semibold uppercase text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 sm:text-[11px]">
+              {profile.full_name || profile.email}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">No team members are available yet.</p>
+      )}
+    </section>
   </div>;
 }
 
