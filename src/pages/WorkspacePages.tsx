@@ -439,7 +439,7 @@ export function WorkspaceLeads() {
       } else {
         setDeleteMsg({
           text: `Deleted ${deletedIds.size} of ${ids.length} leads. The remaining records may be blocked by database permissions.`,
-          success: deletedIds.size > 0,
+          success: false,
         });
       }
     } catch (error) {
