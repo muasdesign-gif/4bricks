@@ -328,8 +328,10 @@ export function WorkspaceLeads() {
   const [activeTab, setActiveTab] = useState<string>('All');
   const [showAdd, setShowAdd] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [deleteMsg, setDeleteMsg] = useState<{ text: string; success: boolean } | null>(null);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [deletingSelected, setDeletingSelected] = useState(false);
   const [printLeadIds, setPrintLeadIds] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -389,10 +391,63 @@ export function WorkspaceLeads() {
     reload();
   };
 
-  const deleteLead = async (id: string) => {
-    await supabase.from('leads').delete().eq('id', id);
-    reload();
-    setSelectedLead(null);
+  const deleteLead = async (id: string): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase.from('leads').delete().eq('id', id).select('id').maybeSingle();
+      if (error) {
+        setDeleteMsg({ text: `Could not delete lead: ${error.message}`, success: false });
+        return false;
+      }
+      if (!data) {
+        setDeleteMsg({ text: 'Lead was not deleted. Check your account permissions and try again.', success: false });
+        return false;
+      }
+      setDeleteMsg({ text: 'Lead deleted successfully.', success: true });
+      setSelectedIds((previous) => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      });
+      await reload();
+      setSelectedLead(null);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unexpected error';
+      setDeleteMsg({ text: `Could not delete lead: ${message}`, success: false });
+      return false;
+    }
+  };
+
+  const deleteSelectedLeads = async () => {
+    if (selectedIds.size === 0 || !confirm(`Delete ${selectedIds.size} selected lead(s)?`)) return;
+    setDeletingSelected(true);
+    const ids = [...selectedIds];
+    try {
+      const { data, error } = await supabase.from('leads').delete().in('id', ids).select('id');
+      if (error) {
+        setDeleteMsg({ text: `Could not delete selected leads: ${error.message}`, success: false });
+        return;
+      }
+
+      const deletedIds = new Set((data || []).map((lead) => lead.id));
+      setSelectedIds((previous) => new Set([...previous].filter((id) => !deletedIds.has(id))));
+      if (selectedLead && deletedIds.has(selectedLead.id)) setSelectedLead(null);
+      await reload();
+
+      if (deletedIds.size === ids.length) {
+        setDeleteMsg({ text: `${deletedIds.size} lead(s) deleted successfully.`, success: true });
+      } else {
+        setDeleteMsg({
+          text: `Deleted ${deletedIds.size} of ${ids.length} leads. The remaining records may be blocked by database permissions.`,
+          success: deletedIds.size > 0,
+        });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unexpected error';
+      setDeleteMsg({ text: `Could not delete selected leads: ${message}`, success: false });
+    } finally {
+      setDeletingSelected(false);
+    }
   };
 
   const saveLeadEdit = async (id: string, data: Partial<Lead>) => {
@@ -410,10 +465,11 @@ export function WorkspaceLeads() {
       <ActionButton onClick={() => fileRef.current?.click()}><ArrowUpToLine className="w-3.5 h-3.5" />Bulk Upload</ActionButton>
       <ActionButton onClick={handleExport}><ArrowDownToLine className="w-3.5 h-3.5" />Export</ActionButton>
       <ActionButton onClick={() => setPrintLeadIds([...selectedIds])} disabled={selectedIds.size === 0}><Printer className="w-3.5 h-3.5" />Print Selected</ActionButton>
-      {user?.isOwner && selectedIds.size > 0 && <button onClick={() => { if (confirm(`Delete ${selectedIds.size} selected lead(s)?`)) { selectedIds.forEach((id) => deleteLead(id)); setSelectedIds(new Set()); } }} className="flex items-center gap-2 bg-red-500 text-white border border-red-500 rounded-xl px-3.5 py-2 text-xs font-semibold hover:bg-red-600 transition"><Trash2 className="w-3.5 h-3.5" />Delete Selected ({selectedIds.size})</button>}
+      {user?.isOwner && selectedIds.size > 0 && <button onClick={() => void deleteSelectedLeads()} disabled={deletingSelected} className="flex items-center gap-2 bg-red-500 text-white border border-red-500 rounded-xl px-3.5 py-2 text-xs font-semibold hover:bg-red-600 transition disabled:opacity-50"><Trash2 className="w-3.5 h-3.5" />{deletingSelected ? 'Deleting...' : `Delete Selected (${selectedIds.size})`}</button>}
       <ActionButton primary onClick={() => setShowAdd(true)}><Plus className="w-3.5 h-3.5" />Add Lead</ActionButton>
     </>} />
     {importMsg && <p role="status" className="mt-3 rounded-xl bg-slate-50 px-4 py-2.5 text-xs text-slate-700">{importMsg}</p>}
+    {deleteMsg && <p role={deleteMsg.success ? 'status' : 'alert'} className={`mt-3 rounded-xl px-4 py-2.5 text-xs ${deleteMsg.success ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{deleteMsg.text}</p>}
     <div className="flex gap-2 mt-4 overflow-x-auto">{STATUS_TABS.map((tab) => (
       <button key={tab} onClick={() => setActiveTab(tab)} className={`rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap border transition ${activeTab === tab ? 'bg-[#10213f] text-white border-[#10213f]' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>{tab}</button>
     ))}</div>
@@ -564,7 +620,7 @@ function LeadDetailDrawer({ lead, onClose, onSave, onDelete, onStatusChange }: {
   lead: Lead;
   onClose: () => void;
   onSave: (id: string, data: Partial<Lead>) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<boolean>;
   onStatusChange: (id: string, status: string) => void;
 }) {
   const { user } = useAuth();
@@ -575,6 +631,7 @@ function LeadDetailDrawer({ lead, onClose, onSave, onDelete, onStatusChange }: {
     budget: lead.budget || '', notes: lead.notes || '',
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   return <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={onClose}>
     <div className="bg-white w-full max-w-md h-full overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -639,8 +696,8 @@ function LeadDetailDrawer({ lead, onClose, onSave, onDelete, onStatusChange }: {
             <p className="text-sm font-semibold text-red-700">Delete this lead?</p>
             <p className="text-xs text-red-600 mt-1">This action cannot be undone.</p>
             <div className="flex gap-2 mt-3">
-              <button onClick={() => onDelete(lead.id)} className="bg-red-500 text-white font-semibold py-2 px-4 rounded-xl text-xs">Yes, delete</button>
-              <button onClick={() => setConfirmDelete(false)} className="border border-slate-200 text-slate-600 font-semibold py-2 px-4 rounded-xl text-xs">Cancel</button>
+              <button disabled={deleting} onClick={async () => { setDeleting(true); const deleted = await onDelete(lead.id); if (!deleted) setDeleting(false); }} className="bg-red-500 text-white font-semibold py-2 px-4 rounded-xl text-xs disabled:opacity-50">{deleting ? 'Deleting...' : 'Yes, delete'}</button>
+              <button disabled={deleting} onClick={() => setConfirmDelete(false)} className="border border-slate-200 text-slate-600 font-semibold py-2 px-4 rounded-xl text-xs disabled:opacity-50">Cancel</button>
             </div>
           </div>
         )}
