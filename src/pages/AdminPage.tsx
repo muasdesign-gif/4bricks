@@ -1,11 +1,12 @@
 import { useState, useRef } from 'react';
 import {
   Crown, Users, Home, TrendingUp, CheckCircle2, Clock, UserCheck, UserX,
-  AlertCircle, Activity, Building2, Trash2, X, ArrowUpToLine, ArrowDownToLine, FileSpreadsheet,
+  AlertCircle, Activity, Building2, Trash2, X, ArrowUpToLine, ArrowDownToLine, FileSpreadsheet, Search,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLeads, useProperties, useAgents, useProfiles, useSharedContacts } from '@/lib/hooks';
 import { parseCSV, exportToCSV, downloadTemplate } from '@/lib/csv';
+import { matchesSearchFieldsInSameField } from '@/lib/search';
 import type { AdminTab } from '@/types';
 
 export default function AdminPage() {
@@ -20,6 +21,7 @@ export default function AdminPage() {
   const [showAddAgent, setShowAddAgent] = useState(false);
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
   const [selectedPropertyIds, setSelectedPropertyIds] = useState<Set<string>>(new Set());
+  const [propertySearch, setPropertySearch] = useState('');
   const [bulkMemberId, setBulkMemberId] = useState('');
   const [, setImportMsg] = useState<string | null>(null);
   const leadFileRef = useRef<HTMLInputElement>(null);
@@ -47,6 +49,10 @@ export default function AdminPage() {
       })),
   ];
   const pendingProperties = properties.filter((p) => !p.approved);
+  const filteredProperties = properties.filter((property) => matchesSearchFieldsInSameField([
+    property.title, property.property_type, property.status, property.price || '', property.location || '', property.area || '', String(property.bedrooms), String(property.bathrooms),
+    property.owner_name || '', property.owner_phone || '', property.assigned_staff?.phone || '', property.bank_loan ? 'Bank Loan Available' : '',
+  ], propertySearch));
 
   const toggleStaffStatus = async (profileId: string, isActive: boolean) => {
     await supabase.from('profiles').update({ is_active: !isActive }).eq('id', profileId);
@@ -422,6 +428,19 @@ export default function AdminPage() {
 
       {activeTab === 'properties' && (
         <div className="space-y-6">
+          <div className="bg-white rounded-2xl border border-gray-100 p-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                value={propertySearch}
+                onChange={(event) => setPropertySearch(event.target.value)}
+                className="w-full border border-gray-200 rounded-xl py-3 pl-10 pr-3 text-sm outline-none focus:border-gray-400"
+                placeholder="Search property, area, price, or contact phone..."
+              />
+            </div>
+            <p className="text-[10px] text-gray-400 mt-2">Search matches contact numbers with or without spaces or punctuation.</p>
+          </div>
+          <p className="text-xs text-gray-500 -mt-4">{filteredProperties.length} properties</p>
           <div className="flex justify-end gap-2 flex-wrap">
             <button
               onClick={() => approveProperties([...selectedPropertyIds])}
@@ -449,16 +468,23 @@ export default function AdminPage() {
               <div className="flex items-center gap-3">
                 <input
                   type="checkbox"
-                  aria-label="Select all properties"
-                  checked={properties.length > 0 && selectedPropertyIds.size === properties.length}
-                  onChange={(e) => setSelectedPropertyIds(e.target.checked ? new Set(properties.map((property) => property.id)) : new Set())}
+                  aria-label="Select all filtered properties"
+                  checked={filteredProperties.length > 0 && filteredProperties.every((property) => selectedPropertyIds.has(property.id))}
+                  onChange={(event) => setSelectedPropertyIds((current) => {
+                    const next = new Set(current);
+                    filteredProperties.forEach((property) => {
+                      if (event.target.checked) next.add(property.id);
+                      else next.delete(property.id);
+                    });
+                    return next;
+                  })}
                   className="h-4 w-4 accent-slate-700"
                 />
                 <div><h2 className="text-lg font-bold text-gray-900">Property Approvals</h2><p className="text-sm text-gray-500 mt-0.5">Select properties to approve or delete, or approve all pending listings together</p></div>
               </div>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-600">{pendingProperties.length} pending</span>
             </div>
-            <div className="divide-y divide-gray-50">{properties.map((prop) => (
+            <div className="divide-y divide-gray-50">{filteredProperties.map((prop) => (
               <div key={prop.id} className="px-6 py-4 flex items-center gap-4 hover:bg-gray-50">
                 <input
                   type="checkbox"
@@ -498,7 +524,7 @@ export default function AdminPage() {
                   <button onClick={() => removeProperties([prop.id], `Delete "${prop.title}"? This cannot be undone.`)} aria-label={`Delete ${prop.title}`} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
-            ))}{properties.length === 0 && <div className="p-8 text-center text-sm text-gray-400">No properties yet.</div>}</div>
+            ))}{filteredProperties.length === 0 && <div className="p-8 text-center text-sm text-gray-400">{properties.length === 0 ? 'No properties yet.' : 'No properties match your search.'}</div>}</div>
           </div>
         </div>
       )}
