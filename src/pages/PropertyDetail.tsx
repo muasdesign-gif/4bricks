@@ -5,6 +5,7 @@ import Header from '../components/Header'
 import Footer from '../components/Footer'
 import InquiryModal from '../components/InquiryModal'
 import PropertyCard from '../components/PropertyCard'
+import PropertyImageLightbox from '../components/PropertyImageLightbox'
 import { supabase } from '../lib/supabase'
 import { useSiteSettings } from '../hooks/useSiteSettings'
 import { Property } from '../types'
@@ -18,6 +19,7 @@ export default function PropertyDetail() {
   const [activeImg, setActiveImg] = useState(0)
   const [showInquiry, setShowInquiry] = useState(false)
   const [showShare, setShowShare] = useState(false)
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const settings = useSiteSettings()
 
@@ -99,8 +101,15 @@ export default function PropertyDetail() {
             <div className="bg-white rounded-2xl overflow-hidden shadow-sm">
               <div className="relative h-72 md:h-96 group bg-black">
                 {active.type === 'image' ? (
-                  <img src={active.url} alt={property.title} className="w-full h-full object-cover"
-                    onError={e=>{ (e.currentTarget as HTMLImageElement).style.display = 'none' }}/>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIndex(activeImg)}
+                    aria-label={`Open image ${activeImg + 1} of ${property.title}`}
+                    className="h-full w-full cursor-zoom-in"
+                  >
+                    <img src={active.url} alt={property.title} className="w-full h-full object-cover"
+                      onError={e=>{ (e.currentTarget as HTMLImageElement).style.display = 'none' }}/>
+                  </button>
                 ) : active.type === 'video' ? (
                   <video src={active.url} controls autoPlay loop muted playsInline className="w-full h-full object-contain" />
                 ) : (
@@ -266,6 +275,14 @@ export default function PropertyDetail() {
       )}
 
       {showInquiry && <InquiryModal property={property} onClose={()=>setShowInquiry(false)}/>}
+      {lightboxIndex !== null && (
+        <PropertyImageLightbox
+          images={property.images}
+          initialIndex={lightboxIndex}
+          title={property.title}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
     </div>
   )
 }

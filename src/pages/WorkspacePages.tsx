@@ -16,6 +16,7 @@ import { resizeImage } from '@/lib/image';
 import { parseContactsPDF } from '@/lib/pdf';
 import { matchesSearchFieldsInSameField } from '@/lib/search';
 import { formatTime12Hour, localDayKey, localDayRange, localMonthRange } from '@/lib/time';
+import PropertyImageLightbox from '@/components/PropertyImageLightbox';
 import type { Page, Lead, Property, Profile, Attendance } from '@/types';
 
 interface WorkspacePageProps { onNavigate: (page: Page) => void }
@@ -1618,7 +1619,7 @@ function MonthlyAttendance() {
     return [...byMember.entries()]
       .map(([userId, entry]) => ({ userId, name: entry.name, days: entry.days.size, minutes: entry.minutes }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [visibleRecords]);
+  }, [visibleRecords, activeMember, members]);
 
   const handleExport = () => {
     const fileMonth = `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}`;
@@ -1977,6 +1978,7 @@ export function PropertiesWorkspacePage() {
   const [search, setSearch] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const [previewImages, setPreviewImages] = useState<{ images: string[]; title: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -2182,7 +2184,17 @@ export function PropertiesWorkspacePage() {
       {filteredProperties.map((property) => (
         <div key={property.id} className="bg-white border border-slate-100 rounded-2xl overflow-hidden group relative">
           {(property.image_urls?.[0] || property.image_url)
-            ? <img src={property.image_urls?.[0] || property.image_url || ''} alt={property.title} className="w-full h-36 object-cover" />
+            ? <button
+              type="button"
+              onClick={() => setPreviewImages({
+                images: property.image_urls?.length ? property.image_urls : [property.image_url!],
+                title: property.title,
+              })}
+              aria-label={`Open photos for ${property.title}`}
+              className="block w-full cursor-zoom-in"
+            >
+              <img src={property.image_urls?.[0] || property.image_url || ''} alt={property.title} className="w-full h-36 object-cover" />
+            </button>
             : property.video_url
               ? <video src={property.video_url} muted autoPlay loop playsInline preload="metadata" aria-label={`${property.title} video`} className="w-full h-36 object-cover" />
               : <div className="w-full h-36 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No image</div>}
@@ -2210,6 +2222,14 @@ export function PropertiesWorkspacePage() {
     {filteredProperties.length === 0 && <div className="mt-5 bg-white rounded-2xl border border-slate-100 p-8 text-center text-sm text-slate-400">{properties.length === 0 ? 'No properties yet. Add one to get started.' : 'No properties match your search.'}</div>}
     {showAdd && <PropertyFormModal onClose={() => setShowAdd(false)} onSave={handleAdd} />}
     {selectedProperty && <PropertyDetailDrawer property={selectedProperty} onClose={() => setSelectedProperty(null)} onSave={savePropertyEdit} onDelete={deleteProperty} confirmDelete={confirmDelete === selectedProperty.id} onConfirmDelete={() => setConfirmDelete(selectedProperty.id)} />}
+    {previewImages && (
+      <PropertyImageLightbox
+        images={previewImages.images}
+        initialIndex={0}
+        title={previewImages.title}
+        onClose={() => setPreviewImages(null)}
+      />
+    )}
     {confirmDelete && !selectedProperty && (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={() => setConfirmDelete(null)}>
         <div className="bg-white rounded-2xl max-w-sm w-full p-6" onClick={(e) => e.stopPropagation()}>
@@ -2368,6 +2388,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     assigned_staff_id: property.assigned_staff_id || '',
     owner_name: property.owner_name || '',
     owner_phone: property.owner_phone || '',
+    bank_loan: property.bank_loan ?? false,
     bedrooms: String(property.bedrooms),
     bathrooms: String(property.bathrooms),
     area: property.area || '',
@@ -2382,6 +2403,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     ? property.image_urls
     : property.image_url ? [property.image_url] : [];
   const visibleExistingImageUrls = existingImageUrls.filter((url) => !removedImageUrls.includes(url));
+  const [selectedImageIndex, setSelectedImageIndex] = useState<number | null>(null);
 
   useEffect(() => () => {
     photoPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -2446,6 +2468,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
         assigned_staff_id: form.assigned_staff_id || null,
         owner_name: form.owner_name.trim() || null,
         owner_phone: form.owner_phone.trim() || null,
+        bank_loan: form.bank_loan,
       };
       if (property.image_urls !== undefined || uploadedUrls.length > 0 || removedImageUrls.length > 0) {
         updateData.image_urls = imageUrls;
@@ -2473,7 +2496,8 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
     if (e.target) e.target.value = '';
   };
 
-  return <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={onClose}>
+  return <>
+  <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={onClose}>
     <div className="bg-white w-full max-w-md h-full overflow-y-auto" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
         <h2 className="text-lg font-bold text-slate-900">Property Details</h2>
@@ -2485,7 +2509,9 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
             {(property.image_urls?.length ? property.image_urls : property.image_url ? [property.image_url] : []).length > 0
               ? <div className="grid grid-cols-2 gap-2">
                 {(property.image_urls?.length ? property.image_urls : [property.image_url!]).map((url, index) => (
-                  <img key={url} src={url} alt={`${property.title} photo ${index + 1}`} className="h-36 w-full rounded-xl object-cover" />
+                  <button key={url} type="button" onClick={() => setSelectedImageIndex(index)} aria-label={`Open ${property.title} photo ${index + 1}`} className="block w-full cursor-zoom-in">
+                    <img src={url} alt={`${property.title} photo ${index + 1}`} className="h-36 w-full rounded-xl object-cover" />
+                  </button>
                 ))}
               </div>
               : <div className="w-full h-48 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 text-sm">No image</div>}
@@ -2502,6 +2528,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
               <div><p className="text-[10px] uppercase text-slate-400">Assigned staff</p><p className="mt-1 text-slate-700">{property.assigned_staff?.full_name || '—'}</p>{property.assigned_staff?.phone && <a href={`tel:${property.assigned_staff.phone.replace(/[^\d+]/g, '')}`} className="text-blue-600 hover:underline">{property.assigned_staff.phone}</a>}</div>
               <div><p className="text-[10px] uppercase text-slate-400">Owner name</p><p className="mt-1 text-slate-700">{property.owner_name || '—'}</p></div>
               <div><p className="text-[10px] uppercase text-slate-400">Owner / contact phone</p>{property.owner_phone ? <a href={`tel:${property.owner_phone.replace(/[^\d+]/g, '')}`} className="mt-1 block text-blue-600 hover:underline">{property.owner_phone}</a> : <p className="mt-1 text-slate-700">—</p>}</div>
+              <div><p className="text-[10px] uppercase text-slate-400">Bank loan</p><p className="mt-1 text-slate-700">{property.bank_loan ? 'Available' : 'Not available'}</p></div>
             </div>
             <div className="flex gap-2 pt-2 border-t border-slate-100">
               <button onClick={() => setEditing(true)} className="flex-1 flex items-center justify-center gap-1.5 border border-slate-200 rounded-xl py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Pencil className="w-3.5 h-3.5" />Edit</button>
@@ -2526,6 +2553,10 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
               <input type="tel" placeholder="Owner / contact phone" value={form.owner_phone} onChange={(e) => setForm({ ...form, owner_phone: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
             </div>
             <input placeholder="Owner name" value={form.owner_name} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+            <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-3 text-sm text-slate-700">
+              <input type="checkbox" checked={form.bank_loan} onChange={(e) => setForm({ ...form, bank_loan: e.target.checked })} className="h-4 w-4 accent-slate-700" />
+              Bank loan available
+            </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <input placeholder="Price" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
               <input type="number" min="0" placeholder="Bedrooms" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
@@ -2583,5 +2614,14 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
         )}
       </div>
     </div>
-  </div>;
+  </div>
+  {selectedImageIndex !== null && (
+    <PropertyImageLightbox
+      images={visibleExistingImageUrls}
+      initialIndex={selectedImageIndex}
+      title={property.title}
+      onClose={() => setSelectedImageIndex(null)}
+    />
+  )}
+  </>;
 }
