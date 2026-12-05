@@ -13,7 +13,6 @@ import { useAuth } from '@/lib/auth';
 import { parseCSV, parseSpreadsheet, findCSVValue, exportToCSV, downloadTemplate } from '@/lib/csv';
 import { uploadPropertyMedia, uploadAvatar } from '@/lib/upload';
 import { resizeImage } from '@/lib/image';
-import { parseContactsPDF } from '@/lib/pdf';
 import { matchesSearchFieldsInSameField } from '@/lib/search';
 import { formatTime12Hour, localDayKey, localDayRange, localMonthRange } from '@/lib/time';
 import PropertyImageLightbox from '@/components/PropertyImageLightbox';
@@ -1838,6 +1837,7 @@ export function ContactsPage() {
       const isPDF = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
       let records;
       if (isPDF) {
+        const { parseContactsPDF } = await import('@/lib/pdf');
         const pdfRows = await parseContactsPDF(file);
         records = pdfRows.map((row) => ({ ...row, created_by: user.id }));
       } else {

@@ -82,6 +82,8 @@ export default function AdminProperties() {
             <option value="rented">Rented</option>
             <option value="sale">For Sale</option>
             <option value="rent">For Rent</option>
+            <option value="house">House</option>
+            <option value="apartment">Apartment</option>
             <option value="residential">Residential</option>
             <option value="commercial">Commercial</option>
             <option value="plot">Plot</option>

@@ -104,6 +104,8 @@ export default function Home() {
               </select>
               <select value={propType} onChange={e=>setPropType(e.target.value)} className="md:w-36 py-2.5 px-3 border border-white/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-gold-400 bg-white/90 text-gray-600 text-sm">
                 <option value="">All Types</option>
+                <option value="house">House</option>
+                <option value="apartment">Apartment</option>
                 <option value="residential">Residential</option>
                 <option value="commercial">Commercial</option>
                 <option value="plot">Plot / Land</option>
