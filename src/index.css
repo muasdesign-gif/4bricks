@@ -20,7 +20,7 @@ button { cursor: pointer; }
 @media print {
   aside, header, .no-print { display: none !important; }
   main { padding: 0 !important; }
-  main > div > :not(.lead-print-overlay):not(.attendance-print-overlay) { display: none !important; }
+  main > div > :not(.lead-print-overlay):not(.attendance-print-overlay):not(.contact-invoice-overlay) { display: none !important; }
   .fixed { display: none !important; }
   .lead-print-overlay {
     position: static !important;
@@ -57,5 +57,23 @@ button { cursor: pointer; }
   }
   .attendance-print-pages { padding: 18px 24px !important; }
   .attendance-print-page { page-break-after: always; break-after: page; }
+  .contact-invoice-overlay {
+    position: static !important;
+    display: block !important;
+    background: white !important;
+    padding: 0 !important;
+  }
+  .contact-invoice-toolbar { display: none !important; }
+  .contact-invoice-document {
+    max-height: none !important;
+    max-width: none !important;
+    width: 100% !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .contact-invoice-pages { padding: 18px 24px !important; }
+  .contact-invoice-page { page-break-after: always; break-after: page; }
+  .contact-invoice-page:last-child { page-break-after: auto; break-after: auto; }
   body { background: white !important; }
 }

@@ -4,7 +4,7 @@ import {
   ChevronLeft, ChevronRight, Clock3, Download,
   MessageCircle, MessageSquare, Phone, Plus, Search, Send, X,
   CheckCircle2, UsersRound, Trash2, Eye, Pencil, CalendarPlus, Handshake, Percent, UserPlus,
-  Bell, Printer, Upload, FileVideo, FileSpreadsheet,
+  Bell, Printer, Upload, FileVideo, FileSpreadsheet, FileText,
   Building2, UserRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -16,7 +16,7 @@ import { resizeImage } from '@/lib/image';
 import { matchesSearchFieldsInSameField } from '@/lib/search';
 import { formatTime12Hour, localDayKey, localDayRange, localMonthRange } from '@/lib/time';
 import PropertyImageLightbox from '@/components/PropertyImageLightbox';
-import type { Page, Lead, Property, Profile, Attendance } from '@/types';
+import type { Page, Lead, Property, Profile, Attendance, SharedContact } from '@/types';
 
 interface WorkspacePageProps { onNavigate: (page: Page) => void }
 interface PropertyStaffOption { id: string; full_name: string | null; phone: string | null; role?: string }
@@ -1802,22 +1802,48 @@ export function ContactsPage() {
   const { user } = useAuth();
   const { contacts, loading, reload } = useSharedContacts();
   const [search, setSearch] = useState('');
+  const [areaFilter, setAreaFilter] = useState('');
   const [page, setPage] = useState(0);
+  const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
+  const [invoicePreview, setInvoicePreview] = useState<{ contacts: SharedContact[]; createdAt: Date } | null>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const filteredContacts = useMemo(() => contacts
-    .filter((contact) => matchesSearchFieldsInSameField([
-      contact.name,
-      contact.phone,
-      `${contact.area || ''} ${contact.block || ''}`,
-      contact.company,
-      contact.notes,
-    ], search))
-    .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || a.id.localeCompare(b.id)),
-  [contacts, search]);
+  const filteredContacts = useMemo(() => {
+    const query = search.trim();
+    const sortByName = (a: typeof contacts[number], b: typeof contacts[number]) =>
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || a.id.localeCompare(b.id);
+    const areaScopedContacts = areaFilter
+      ? contacts.filter((contact) => contact.area?.trim() === areaFilter)
+      : contacts;
+    if (!query) return [...areaScopedContacts].sort(sortByName);
+
+    const areaMatches = areaScopedContacts.filter((contact) =>
+      matchesSearchFieldsInSameField([`${contact.area || ''} ${contact.block || ''}`], query),
+    );
+    const matchingContacts = areaMatches.length > 0
+      ? areaMatches
+      : areaScopedContacts.filter((contact) => matchesSearchFieldsInSameField([
+        contact.name,
+        contact.phone,
+        `${contact.area || ''} ${contact.block || ''}`,
+        contact.company,
+      ], query));
+
+    return matchingContacts.sort(sortByName);
+  }, [contacts, search, areaFilter]);
+  const areas = useMemo(() => {
+    const uniqueAreas = contacts.map((contact) => contact.area?.trim()).filter((area): area is string => Boolean(area));
+    return [...new Set(uniqueAreas)].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true }));
+  }, [contacts]);
+  const selectedContacts = useMemo(
+    () => contacts.filter((contact) => selectedContactIds.has(contact.id)),
+    [contacts, selectedContactIds],
+  );
+  const allFilteredContactsSelected = filteredContacts.length > 0
+    && filteredContacts.every((contact) => selectedContactIds.has(contact.id));
   const totalPages = Math.ceil(filteredContacts.length / CONTACTS_PAGE_SIZE);
   useEffect(() => {
     setPage((current) => Math.min(current, Math.max(totalPages - 1, 0)));
@@ -1900,6 +1926,20 @@ export function ContactsPage() {
   };
 
   const handleExport = () => exportToCSV('karachi-contacts.csv', ['Name', 'Phone', 'Area', 'Block', 'Company', 'Notes'], filteredContacts.map((contact) => [contact.name, contact.phone, contact.area, contact.block, contact.company, contact.notes]));
+  const toggleFilteredContactSelection = (checked: boolean) => {
+    setSelectedContactIds((current) => {
+      const next = new Set(current);
+      filteredContacts.forEach((contact) => {
+        if (checked) next.add(contact.id);
+        else next.delete(contact.id);
+      });
+      return next;
+    });
+  };
+  const createContactInvoices = () => {
+    if (selectedContacts.length === 0) return;
+    setInvoicePreview({ contacts: selectedContacts, createdAt: new Date() });
+  };
 
   return <div>
     <PageHeader title="Agents" description="A shared real-estate phone directory for the whole team." actions={<>
@@ -1910,15 +1950,38 @@ export function ContactsPage() {
         <button onClick={handleDeleteAll} disabled={deletingAll || contacts.length === 0} className="flex items-center gap-2 rounded-xl border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="w-3.5 h-3.5" />{deletingAll ? 'Deleting...' : `Delete All (${contacts.length})`}</button>
       </>}
       <ActionButton onClick={handleExport}><ArrowDownToLine className="w-3.5 h-3.5" />Export</ActionButton>
+      <ActionButton primary onClick={createContactInvoices} disabled={selectedContacts.length === 0}><FileText className="w-3.5 h-3.5" />Generate Invoice ({selectedContacts.length})</ActionButton>
     </>} />
     {importMessage && <div className={`mt-4 rounded-xl border px-4 py-3 text-xs ${importMessage.includes('successfully') || importMessage.includes('added') || importMessage.includes('delete ho gaye') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{importMessage}</div>}
     <div className="mt-5 bg-white rounded-2xl border border-slate-100 p-4">
-      <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} className="w-full border border-slate-200 rounded-xl py-3 pl-10 pr-3 text-sm outline-none focus:border-slate-400" placeholder="Search name, phone, area, block, company..." /></div>
-      <p className="text-[10px] text-slate-400 mt-2">Try searches like DHA Phase 6, CliftonBlock5, Gulshan, or a phone number. Spaces and capitalization do not matter.</p>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} className="w-full border border-slate-200 rounded-xl py-3 pl-10 pr-3 text-sm outline-none focus:border-slate-400" placeholder="Search area, block, name, or phone..." aria-label="Search agents live" /></div>
+        <select value={areaFilter} onChange={(event) => { setAreaFilter(event.target.value); setPage(0); }} className="w-full sm:w-56 border border-slate-200 rounded-xl bg-white px-3 py-3 text-sm outline-none focus:border-slate-400" aria-label="Filter agents by area">
+          <option value="">All areas</option>
+          {areas.map((area) => <option key={area} value={area}>{area}</option>)}
+        </select>
+      </div>
+      <p className="text-[10px] text-slate-400 mt-2">Live area/block search. Choose an area or type to narrow results as you go.</p>
+    </div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3">
+      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <input
+          type="checkbox"
+          checked={allFilteredContactsSelected}
+          onChange={(event) => toggleFilteredContactSelection(event.target.checked)}
+          disabled={filteredContacts.length === 0}
+          className="h-4 w-4 rounded border-slate-300 accent-[#10213f]"
+        />
+        Select all {filteredContacts.length} filtered contacts
+      </label>
+      <div className="flex items-center gap-3 text-xs text-slate-500">
+        <span>{selectedContacts.length} selected</span>
+        {selectedContacts.length > 0 && <button type="button" onClick={() => setSelectedContactIds(new Set())} className="font-semibold text-[#10213f] hover:underline">Clear selection</button>}
+      </div>
     </div>
     {loading ? <div className="p-8 text-center text-sm text-slate-400">Loading contacts...</div> : <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-100 bg-white">
-      <table className="w-full text-left"><thead className="bg-slate-50"><tr>{['NAME', 'PHONE', 'AREA', 'BLOCK / PHASE', 'COMPANY', 'ACTION'].map((heading) => <th key={heading} className="px-4 py-3 text-[9px] font-semibold text-slate-500">{heading}</th>)}</tr></thead>
-        <tbody className="divide-y divide-slate-100">{visibleContacts.map((contact) => <tr key={contact.id} className="hover:bg-slate-50"><td className="px-4 py-3 text-xs font-semibold text-slate-800">{contact.name}</td><td className="px-4 py-3"><a href={`tel:${contact.phone}`} className="text-xs font-semibold text-[#10213f] hover:underline">{contact.phone}</a></td><td className="px-4 py-3 text-xs text-slate-600">{contact.area || '—'}</td><td className="px-4 py-3 text-xs text-slate-600">{contact.block || '—'}</td><td className="px-4 py-3 text-xs text-slate-600">{contact.company || '—'}</td><td className="px-4 py-3"><a href={`tel:${contact.phone}`} className="inline-flex rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"><Phone className="w-3 h-3 mr-1" />Call</a></td></tr>)}</tbody>
+      <table className="w-full text-left"><thead className="bg-slate-50"><tr><th className="px-4 py-3"><span className="sr-only">Select</span></th>{['NAME', 'PHONE', 'AREA', 'BLOCK / PHASE', 'COMPANY', 'ACTION'].map((heading) => <th key={heading} className="px-4 py-3 text-[9px] font-semibold text-slate-500">{heading}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100">{visibleContacts.map((contact) => <tr key={contact.id} className="hover:bg-slate-50"><td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${contact.name}`} checked={selectedContactIds.has(contact.id)} onChange={(event) => setSelectedContactIds((current) => { const next = new Set(current); if (event.target.checked) next.add(contact.id); else next.delete(contact.id); return next; })} className="h-4 w-4 rounded border-slate-300 accent-[#10213f]" /></td><td className="px-4 py-3 text-xs font-semibold text-slate-800">{contact.name}</td><td className="px-4 py-3"><a href={`tel:${contact.phone}`} className="text-xs font-semibold text-[#10213f] hover:underline">{contact.phone}</a></td><td className="px-4 py-3 text-xs text-slate-600">{contact.area || '—'}</td><td className="px-4 py-3 text-xs text-slate-600">{contact.block || '—'}</td><td className="px-4 py-3 text-xs text-slate-600">{contact.company || '—'}</td><td className="px-4 py-3"><a href={`tel:${contact.phone}`} className="inline-flex rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"><Phone className="w-3 h-3 mr-1" />Call</a></td></tr>)}</tbody>
       </table>
       {filteredContacts.length === 0 && <div className="p-8 text-center text-sm text-slate-400">{contacts.length === 0 ? 'No contacts have been uploaded yet.' : 'No contacts match your search.'}</div>}
       {filteredContacts.length > 0 && <div className="flex flex-col gap-3 border-t border-slate-100 p-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
@@ -1930,7 +1993,81 @@ export function ContactsPage() {
         </div>
       </div>}
     </div>}
+    {invoicePreview && <ContactInvoicePreview contacts={invoicePreview.contacts} createdAt={invoicePreview.createdAt} onClose={() => setInvoicePreview(null)} />}
   </div>;
+}
+
+function ContactInvoicePreview({
+  contacts,
+  createdAt,
+  onClose,
+}: {
+  contacts: SharedContact[];
+  createdAt: Date;
+  onClose: () => void;
+}) {
+  const invoiceDate = createdAt.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+  const invoicePrefix = `AGT-${createdAt.getTime().toString(36).toUpperCase()}`;
+
+  return (
+    <div className="contact-invoice-overlay fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" onClick={onClose}>
+      <div className="contact-invoice-document max-h-[92vh] w-full max-w-[820px] overflow-y-auto rounded-2xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="contact-invoice-toolbar flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div>
+            <p className="text-sm font-bold text-slate-900">Agent Invoice Preview</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">{contacts.length} invoice{contacts.length === 1 ? '' : 's'} created from selected agents</p>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Close</button>
+            <button onClick={() => window.print()} className="rounded-lg bg-[#10213f] px-5 py-2 text-xs font-semibold text-white"><Printer className="mr-1 inline h-3.5 w-3.5" />Print</button>
+          </div>
+        </div>
+        <div className="contact-invoice-pages p-8">
+          {contacts.map((contact, index) => (
+            <section key={contact.id} className={`contact-invoice-page ${index > 0 ? 'mt-8 border-t-2 border-dashed border-slate-300 pt-8' : ''}`}>
+              <div className="flex items-center justify-between border-b-2 border-[#10213f] pb-5">
+                <div className="flex items-center gap-4">
+                  <img src="/Isolated_4_Bricks_Marketing_logo.png" alt="4 Bricks Marketing" className="h-16 w-16 rounded-lg object-contain" />
+                  <div>
+                    <h2 className="text-xl font-bold text-[#10213f]">4 BRICKS MARKETING</h2>
+                    <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Agent Contact Invoice</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-slate-500">Invoice No.</p>
+                  <p className="mt-1 text-sm font-bold text-slate-800">{invoicePrefix}-{String(index + 1).padStart(3, '0')}</p>
+                  <p className="mt-2 text-xs text-slate-500">Date</p>
+                  <p className="mt-1 text-sm font-bold text-slate-800">{invoiceDate}</p>
+                </div>
+              </div>
+              <div className="mt-8">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Agent details</h3>
+                <dl className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200">
+                  {[
+                    ['Agent name', contact.name],
+                    ['Phone number', contact.phone],
+                    ['Area', contact.area || '—'],
+                    ['Block / Phase', contact.block || '—'],
+                    ['Company', contact.company || '—'],
+                  ].map(([label, value]) => (
+                    <div key={label} className="grid grid-cols-3 gap-4 px-4 py-3">
+                      <dt className="text-xs font-semibold text-slate-500">{label}</dt>
+                      <dd className="col-span-2 break-words text-sm font-medium text-slate-800">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <p className="mt-8 border-t border-slate-200 pt-4 text-[10px] text-slate-400">Agent contact details document · No charges or payment amounts included</p>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function SettingsWorkspacePage() {

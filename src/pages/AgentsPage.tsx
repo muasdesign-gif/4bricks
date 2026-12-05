@@ -5,8 +5,8 @@ import { useToast } from '@/context/ToastContext';
 import { PageHeader, LoadingState, ErrorState, EmptyState } from '@/components/ui';
 import { Modal, ConfirmDialog } from '@/components/Modal';
 import { normalizePhone } from '@/lib/format';
-import { matchesSearchFields } from '@/lib/search';
-import { UserCircle, Plus, Search, Edit, Trash2, Archive } from 'lucide-react';
+import { matchesSearchFieldsInSameField } from '@/lib/search';
+import { UserCircle, Plus, Search, Edit, Trash2, Archive, X } from 'lucide-react';
 import type { Agent } from '@/types';
 
 export function AgentsPage() {
@@ -41,7 +41,7 @@ export function AgentsPage() {
   const areas = useMemo(() => [...new Set(agents.map((a) => a.area).filter(Boolean))] as string[], [agents]);
   const filtered = useMemo(() => {
     return agents.filter((a) => {
-      const matchSearch = matchesSearchFields(
+      const matchSearch = matchesSearchFieldsInSameField(
         [a.id, a.agent_code, a.name, a.agency, a.area, a.phone, a.alt_phone, a.source, a.notes],
         search,
       );
@@ -100,20 +100,43 @@ export function AgentsPage() {
       />
 
       <div className="card p-4 flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-400" size={18} />
-          <input className="input pl-10" placeholder="Search name, agency, area, phone, or ID..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
-        </div>
+        <form className="flex-1 flex" role="search" onSubmit={(event) => { event.preventDefault(); setSearch(search.trim()); setPage(0); }}>
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-400" size={18} />
+            <input
+              className="input pl-10 pr-10 rounded-r-none"
+              aria-label="Search agents"
+              placeholder="Search agents by name, area, phone, or ID..."
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+            />
+            {search && (
+              <button type="button" aria-label="Clear search" onClick={() => { setSearch(''); setPage(0); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-400 hover:text-brand-700">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <button type="submit" aria-label="Search" className="flex items-center justify-center gap-2 rounded-r-full border border-brand-200 bg-brand-50 px-4 text-brand-700 hover:bg-brand-100">
+            <Search size={18} />
+            <span className="hidden sm:inline">Search</span>
+          </button>
+        </form>
         <select className="input sm:w-44" value={areaFilter} onChange={(e) => { setAreaFilter(e.target.value); setPage(0); }}>
           <option value="">All areas</option>
           {areas.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
+        {(search || areaFilter) && (
+          <button type="button" onClick={() => { setSearch(''); setAreaFilter(''); setPage(0); }} className="btn-secondary whitespace-nowrap">
+            Clear filters
+          </button>
+        )}
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState icon={UserCircle} title="No agents found" message="Adjust filters or add a new agent." />
+        <EmptyState icon={UserCircle} title="No agents found" message={search ? `No agents match "${search}". Try another name, area, phone, or ID.` : 'Adjust filters or add a new agent.'} />
       ) : (
         <>
+          <p className="text-sm text-brand-400">{filtered.length} agent{filtered.length === 1 ? '' : 's'} found</p>
           <div className="card overflow-hidden hidden md:block">
             <table className="w-full text-sm">
               <thead className="bg-brand-50 text-brand-600 text-left">
