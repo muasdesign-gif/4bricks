@@ -2541,7 +2541,7 @@ function PropertyDetailDrawer({ property, onClose, onSave, onDelete, confirmDele
             {photoError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{photoError}</p>}
             <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
             <div className="grid grid-cols-2 gap-3">
-              <select value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['Apartment', 'Villa', 'Office', 'Land', 'Shop'].map((t) => <option key={t}>{t}</option>)}</select>
+              <select value={form.property_type} onChange={(e) => setForm({ ...form, property_type: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['Apartment', 'House', 'Villa', 'Office', 'Land', 'Shop'].map((t) => <option key={t}>{t}</option>)}</select>
               <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">{['For Sale', 'For Rent'].map((s) => <option key={s}>{s}</option>)}</select>
             </div>
             <input placeholder="Location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
